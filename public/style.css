@@ -28,13 +28,11 @@ h1 { margin: 0 0 8px; font-size: 22px; text-align: center; }
 
 #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 .chip { position: absolute; top: calc(10px + env(safe-area-inset-top)); background: rgba(255,255,255,.92); border-radius: 14px; padding: 4px 12px; font-weight: 900; font-size: 18px; }
-#timer { left: 10px; } #score { right: 10px; }
-#task { position: absolute; top: calc(52px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #2b1d0e; color: #fff; border-radius: 18px; padding: 8px 18px 8px 54px; text-align: center; min-width: 200px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+
 #taskLine { font-size: 26px; font-weight: 700; white-space: nowrap; }
 #taskLine b { color: #f1c40f; } #taskLine .num { font-size: 30px; }
 #taskProg { font-size: 15px; opacity: .85; }
 #replay { pointer-events: auto; position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; border: 0; background: #f1c40f; font-size: 20px; }
-#carryInfo { position: absolute; top: calc(140px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.92); border-radius: 12px; padding: 3px 12px; font-weight: 700; white-space: nowrap; }
 .warn { color: #c0392b; }
 #toast { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font-size: 34px; font-weight: 900; padding: 10px 24px; border-radius: 20px; color: #fff; animation: pop .25s ease-out; }
 #toast.good { background: #27ae60; } #toast.bad { background: #c0392b; }
@@ -87,3 +85,19 @@ body.host .hostbar > * { pointer-events: auto; }
 #durRow { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; margin: 6px 0 10px; }
 #durRow b { min-width: 130px; text-align: center; font-size: 24px; }
 .arrow { font-size: 22px; width: 46px; height: 46px; border-radius: 12px; border: 2px solid #d9b77a; background: #fff; }
+
+/* ---------- HUD игрока: задание слева сверху, лидерборд справа сверху ---------- */
+#task { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; background: #2b1d0e; color: #fff; border-radius: 16px; padding: 6px 12px 6px 50px; text-align: right; max-width: 56vw; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+#taskLine { font-size: 22px; } #taskLine .num { font-size: 26px; }
+#taskProg { font-size: 14px; }
+#timer { top: auto; left: 10px; top: calc(86px + env(safe-area-inset-top)); font-size: 16px; }
+#carryInfo { position: absolute; top: calc(122px + env(safe-area-inset-top)); left: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 3px 10px; font-weight: 700; font-size: 15px; max-width: 70vw; white-space: normal; }
+#board { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; background: rgba(255,250,238,.93); border-radius: 14px; padding: 6px 10px; min-width: 120px; max-width: 40vw; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+#board:empty { display: none; }
+#board div { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+#board .rk { font-weight: 900; color: #b7950b; min-width: 14px; }
+#board .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board b { font-weight: 900; }
+#board .me { background: #fff2b3; border-radius: 8px; padding: 1px 4px; }
+#board .dots { justify-content: center; opacity: .5; line-height: .8; }
+#task:has(#replay.hidden) { padding-left: 12px; }

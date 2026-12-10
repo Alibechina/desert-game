@@ -54,7 +54,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop, lineText, lineAudio } from './game.js';
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
 
@@ -143,7 +143,16 @@ function showLobby() {
 }
 
 // ---------- катсцена ----------
-let introTimer = null;
+let introTimer = null, lastLine = null;
+// ждём конца записи (или N секунд без записи), потом вызываем done
+function afterLine(audio, seconds, done) {
+  let fired = false; const go = () => { if (fired) return; fired = true; clearTimeout(introTimer); done(); };
+  if (audio) {
+    audio.onended = () => setTimeout(go, 500);
+    introTimer = setTimeout(go, 12000); // запасной вариант, если запись не загрузилась
+    audio.onerror = () => { clearTimeout(introTimer); introTimer = setTimeout(go, seconds * 1000); };
+  } else introTimer = setTimeout(go, seconds * 1000);
+}
 $('startBtn').onclick = () => {
   unlockAudio(); musicUnlock();
   state = 'intro';
@@ -153,12 +162,14 @@ $('startBtn').onclick = () => {
   const next = () => {
     if (state !== 'intro') return;
     if (i >= T.intro.length) { net.send(startMsg()); return; }
-    const line = T.intro[i++]; $('hIntroText').textContent = line; say(line);
-    introTimer = setTimeout(next, T.introSecondsPerLine * 1000);
+    const line = T.intro[i++]; $('hIntroText').textContent = lineText(line);
+    lastLine = say(lineText(line), lineAudio(line));
+    afterLine(lastLine, T.introSecondsPerLine, () => { introTimer = setTimeout(next, 0); });
   };
   next();
 };
-$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} net.send(startMsg()); };
+$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} stopLineAudio(); net.send(startMsg()); };
+function stopLineAudio() { if (lastLine) try { lastLine.pause(); } catch (e) {} }
 $('stopBtn').onclick = () => net.send({ t: 'stop' });
 $('againBtn').onclick = () => net.send({ t: 'reset' });
 
@@ -170,7 +181,18 @@ function showPlay() {
 // ---------- пьедестал как в Kahoot ----------
 function showPodium(r) {
   state = 'results'; musicStop();
-  $('playBar').classList.add('hidden'); $('podium').classList.remove('hidden');
+  $('playBar').classList.add('hidden');
+  // сначала Мохаммед говорит «انتهى الوقت!», потом пьедестал
+  $('skipBtn').classList.add('hidden'); $('hIntroText').textContent = lineText(T.timeUp); $('hIntro').classList.remove('hidden');
+  afterLine(say(lineText(T.timeUp), lineAudio(T.timeUp)), T.timeUpSeconds || 3, () => {
+    $('skipBtn').classList.remove('hidden');
+    if (state !== 'results') return;
+    $('hIntro').classList.add('hidden');
+    revealPodium(r);
+  });
+}
+function revealPodium(r) {
+  $('podium').classList.remove('hidden');
   const steps = { p1: [r[0], 320], p2: [r[1], 220], p3: [r[2], 150] };
   for (const cls of ['p1', 'p2', 'p3']) {
     const el = document.querySelector('.' + cls); el.classList.remove('show');
@@ -182,6 +204,7 @@ function showPodium(r) {
   $('restList').innerHTML = r.slice(3, 15).map((p, i) => `<div>${ar(i + 4)}. ${esc(p.name)} — ${ar(p.score)}</div>`).join('');
   const reveal = (cls, delay) => setTimeout(() => { const el = document.querySelector('.' + cls); el.querySelector('.block').style.height = steps[cls][1] + 'px'; el.classList.add('show'); }, delay);
   reveal('p3', 400); reveal('p2', 1800); reveal('p1', 3400);
+  setTimeout(() => say(lineText(T.winner), lineAudio(T.winner)), 3600);
 }
 
 // ---------- цикл ----------

@@ -513,13 +513,16 @@ export function musicStop() {
 
 // ---------- голос ----------
 let audioCache = {};
+// Возвращает Audio, если играет запись (чтобы можно было дождаться конца), иначе null
+export function hasVoice(audioFile) { return CFG.voice.enabled && (!!audioFile || !!CFG.voice.tts); }
 export function say(text, audioFile) {
-  if (!CFG.voice.enabled) return;
+  if (!CFG.voice.enabled) return null;
   if (audioFile) {
-    try { const a = audioCache[audioFile] || (audioCache[audioFile] = new Audio(audioFile)); a.currentTime = 0; a.play(); return; } catch (e) {}
+    try { const a = audioCache[audioFile] || (audioCache[audioFile] = new Audio(audioFile)); a.currentTime = 0; a.play().catch(() => {}); return a; } catch (e) { return null; }
   }
+  if (!CFG.voice.tts) return null;
   try {
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis) return null;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = CFG.voice.lang; u.rate = CFG.voice.rate;
@@ -527,8 +530,14 @@ export function say(text, audioFile) {
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (e) {}
+  return null;
 }
+export function lineText(l) { return typeof l === 'string' ? l : (l && l.text) || ''; }
+export function lineAudio(l) { return typeof l === 'string' ? '' : (l && l.audio) || ''; }
 export function unlockAudio() {
+  // разблокировать записи (iPhone разрешает звук только после нажатия)
+  try { for (const l of [...(CFG.texts.intro || []), CFG.texts.timeUp, CFG.texts.winner, ...CFG.items]) { const f = lineAudio(l); if (f && !audioCache[f]) { const a = new Audio(f); a.preload = 'auto'; audioCache[f] = a; a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; }); } } } catch (e) {}
+  if (!CFG.voice.tts) return;
   try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
 }
 

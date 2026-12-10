@@ -218,7 +218,7 @@ function checkPickupDeliver(p) {
       if (p.carry && p.carry !== item.id) return; // руки заняты другим
       const remaining = p.task.need - p.task.done;
       const cap = p.carry === p.task.item || !p.carry ? Math.max(remaining, 1) : 1;
-      if (p.carryCount < (item.id === p.task.item ? remaining : 1) && now - p.lastPick > CFG.pickupDelayMs) {
+      if (p.carryCount < Math.max(1, remaining) && now - p.lastPick > CFG.pickupDelayMs) {
         p.carry = item.id; p.carryCount++; p.lastPick = now;
         p.conn.send({ t: 'carry', carry: p.carry, carryCount: p.carryCount });
       }

@@ -37,7 +37,7 @@
 <!-- игровой интерфейс -->
 <div id="hud" class="hidden">
   <div id="timer" class="chip"></div>
-  <div id="score" class="chip"></div>
+  <div id="board"></div>
   <div id="task">
     <div id="taskLine"></div>
     <div id="taskProg"></div>
@@ -61,7 +61,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, screenToWorld, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop, lineText, hasVoice } from './game.js';
 
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
@@ -187,7 +187,19 @@ function makeMe() {
   myLabel.position.y = 3.35; me.add(myLabel);
 }
 
+// ---------- лидерборд: топ-3 + я (если ниже) ----------
+let boardT = 0;
+function drawBoard(list) {
+  const now = performance.now(); if (now - boardT < 400) return; boardT = now;
+  const sorted = [...list].sort((a, b) => b.score - a.score);
+  const myIdx = sorted.findIndex(p => p.id === myId);
+  const row = (p, i) => `<div class="${p.id === myId ? 'me' : ''}"><span class="rk">${ar(i + 1)}</span><span class="nm">${escapeHtml(p.name)}</span><b>${ar(p.score)}</b></div>`;
+  let html = sorted.slice(0, 3).map(row).join('');
+  if (myIdx >= 3) html += '<div class="dots">…</div>' + row(sorted[myIdx], myIdx);
+  $('board').innerHTML = html;
+}
 function syncOthers(list) {
+  if (mode === 'play') drawBoard(list);
   const seen = new Set();
   for (const p of list) {
     if (p.id === myId) continue;
@@ -212,7 +224,7 @@ let introTimer = null;
 function startIntro() {
   mode = 'intro'; $('setup').classList.add('hidden'); $('intro').classList.remove('hidden'); resize();
   let i = 0;
-  const next = () => { if (mode !== 'intro') return; if (i >= T.intro.length) return; $('introText').textContent = T.intro[i++]; introTimer = setTimeout(next, T.introSecondsPerLine * 1000); };
+  const next = () => { if (mode !== 'intro') return; if (i >= T.intro.length) return; $('introText').textContent = lineText(T.intro[i++]); introTimer = setTimeout(next, T.introSecondsPerLine * 1000); };
   next();
 }
 
@@ -225,7 +237,7 @@ function startPlay() {
   if (CFG.music && CFG.music.onPhones) musicPlay();
   resize(); updateHud();
 }
-function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); }
+function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); $('replay').classList.toggle('hidden', !hasVoice(it.audio)); }
 $('replay').onclick = (e) => { e.stopPropagation(); sayTask(); };
 function doThrow() {
   if (mode !== 'play' || !carry || performance.now() < stunUntil) return;
@@ -240,7 +252,6 @@ function updateHud() {
   const it = ITEMS[task.item];
   $('taskLine').innerHTML = `${T.bring} <b class="num">${ar(task.need)}</b> × <b>${it.word}</b>`;
   $('taskProg').textContent = ar(task.done) + ' / ' + ar(task.need);
-  $('score').textContent = '⭐ ' + ar(score);
   $('throwBtn').classList.toggle('hidden', !(carry && mode === 'play'));
   if (carry) {
     const c = ITEMS[carry];
@@ -256,7 +267,10 @@ function toast(text, cls) {
 
 function showResults(ranking) {
   mode = 'results'; stunUntil = 0; musicStop(); $('throwBtn').classList.add('hidden');
-  $('hud').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.remove('hidden');
+  $('hud').classList.add('hidden');
+  // сначала облачко Мохаммеда «انتهى الوقت!», потом результаты
+  $('introText').textContent = lineText(T.timeUp); $('intro').classList.remove('hidden');
+  setTimeout(() => { if (mode !== 'results') return; $('intro').classList.add('hidden'); $('results').classList.remove('hidden'); }, (T.timeUpSeconds || 3) * 1000);
   const idx = ranking.findIndex(r => r.id === myId);
   const medals = ['🥇', '🥈', '🥉'];
   $('rPlace').innerHTML = idx >= 0 ? `${T.yourPlace}: <b>${medals[idx] || ''} ${ar(idx + 1)}</b><br><span>⭐ ${ar(ranking[idx].score)}</span>` : '';
