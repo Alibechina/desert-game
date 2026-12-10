@@ -143,11 +143,17 @@ export function itemParts(model, color) {
       [G.box, color, [-0.12, 0.09, 0], [0.18, 0.18, 0.18]],
       [G.box, color, [0.12, 0.09, 0.03], [0.18, 0.18, 0.18], [0, 0.4, 0]],
       [G.box, color, [0, 0.27, 0], [0.18, 0.18, 0.18], [0, 0.8, 0]]];
-    case 'water': return [
-      [G.cyl, color, [0, 0.25, 0], [0.13, 0.5, 0.13]],
-      [G.cyl, '#ffffff', [0, 0.25, 0], [0.135, 0.15, 0.135]],
-      [G.cone, color, [0, 0.56, 0], [0.13, 0.12, 0.13], [Math.PI, 0, 0]],
-      [G.cyl, '#2c3e50', [0, 0.65, 0], [0.05, 0.06, 0.05]]];
+    case 'water': { // прозрачная пластиковая бутылка с синей крышкой
+      const clear = { transparent: true, opacity: 0.45 }, ridge = { transparent: true, opacity: 0.7 };
+      return [
+      [G.cyl, '#7fc4ee', [0, 0.22, 0], [0.12, 0.36, 0.12], null, { transparent: true, opacity: 0.55 }],
+      [G.cyl, '#dff1fb', [0, 0.24, 0], [0.145, 0.44, 0.145], null, clear],
+      [G.cyl, '#b4dcf3', [0, 0.1, 0], [0.15, 0.025, 0.15], null, ridge],
+      [G.cyl, '#b4dcf3', [0, 0.2, 0], [0.15, 0.025, 0.15], null, ridge],
+      [G.cyl, '#b4dcf3', [0, 0.38, 0], [0.15, 0.025, 0.15], null, ridge],
+      [G.cone, '#dff1fb', [0, 0.53, 0], [0.145, 0.14, 0.145], null, clear],
+      [G.cyl, '#dff1fb', [0, 0.63, 0], [0.06, 0.06, 0.06], null, clear],
+      [G.cyl, '#1f6fd1', [0, 0.68, 0], [0.068, 0.07, 0.068]]]; }
     case 'pot': return [
       [G.cyl, color, [0, 0.17, 0], [0.33, 0.34, 0.33]],
       [G.cyl, light, [0, 0.36, 0], [0.34, 0.04, 0.34]],
@@ -160,8 +166,8 @@ export function itemParts(model, color) {
 }
 export function itemMesh(item) {
   const g = new THREE.Group();
-  for (const [geo, col, p, s, r] of itemParts(item.model, item.color)) {
-    const m = new THREE.Mesh(geo, mat(col));
+  for (const [geo, col, p, s, r, ex] of itemParts(item.model, item.color)) {
+    const m = new THREE.Mesh(geo, mat(col, ex));
     m.position.set(...p); m.scale.set(...s); if (r) m.rotation.set(...r);
     g.add(m);
   }
@@ -183,8 +189,8 @@ function itemPile(item, count, radius, seed) {
     transforms.push(m);
   }
   const local = new THREE.Matrix4(), out = new THREE.Matrix4();
-  for (const [geo, col, p, s, r] of parts) {
-    const inst = new THREE.InstancedMesh(geo, mat(col), count);
+  for (const [geo, col, p, s, r, ex] of parts) {
+    const inst = new THREE.InstancedMesh(geo, mat(col, ex), count);
     local.compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0, 0, 0]))), new THREE.Vector3(...s));
     transforms.forEach((t, i) => { out.multiplyMatrices(t, local); inst.setMatrixAt(i, out); });
     group.add(inst);

@@ -136,7 +136,7 @@ function onMessage(conn, m) {
   if (m.t === 'join') {
     if (players.size >= CFG.maxPlayers) return conn.send({ t: 'full' });
     const id = nextId++;
-    const name = String(m.name || 'لاعب').slice(0, 14);
+    const name = String(m.name || 'طالب').slice(0, 14);
     const p = { id, conn, name, look: m.look || {}, x: (Math.random() - 0.5) * 6, z: CFG.map.centerRadius * 0.7, ry: 0, moving: false, score: 0, tasksDone: 0, task: null, carry: null, carryCount: 0, lastPick: 0, stunnedUntil: 0, lastThrow: 0, deck: [] };
     conn.id = id; conn.role = 'player';
     players.set(id, p);

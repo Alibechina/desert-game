@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>رحلة إلى الصحراء — المعلّم</title>
+<title>الصحراء — الأستاذ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -75,9 +75,9 @@ const proj = makeProjectiles(scene);
 const choices = CFG.durationChoices && CFG.durationChoices.length ? CFG.durationChoices : [1, 2, 3];
 let durIdx = choices.indexOf(Math.round(CFG.gameSeconds / 60)); if (durIdx < 0) durIdx = 0;
 try { const s = +localStorage.getItem('durIdx'); if (localStorage.getItem('durIdx') !== null && s >= 0 && s < choices.length) durIdx = s; } catch (e) {}
-function minutesText(n) { return n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : (n <= 10 ? ar(n) + ' دقائق' : ar(n) + ' دقيقة'); }
+function minutesText(n) { return ar(n) + ':٠٠'; }
 function showDur() { $('durVal').textContent = minutesText(choices[durIdx]); try { localStorage.setItem('durIdx', durIdx); } catch (e) {} }
-$('durLabel').textContent = T.duration + ':';
+$('durLabel').textContent = T.duration;
 $('durMinus').onclick = () => { durIdx = (durIdx - 1 + choices.length) % choices.length; showDur(); };
 $('durPlus').onclick = () => { durIdx = (durIdx + 1) % choices.length; showDur(); };
 showDur();
@@ -94,7 +94,7 @@ const net = connect(onMsg, (api) => api.send({ t: 'host' }));
 net.onDisconnect = () => { setTimeout(() => location.reload(), 2000); };
 
 function onMsg(m) {
-  if (m.t === 'kicked') { document.body.innerHTML = '<h1 style="text-align:center;margin-top:30vh">هذه الصفحة مفتوحة في مكان آخر</h1>'; }
+  if (m.t === 'kicked') { document.body.innerHTML = '<h1 style="text-align:center;margin-top:30vh">' + T.sorry + '</h1>'; }
   if (m.t === 'lobby') {
     $('pcount').textContent = `${T.players}: ${ar(m.players.length)} / ${ar(m.max)}`;
     $('plist').innerHTML = '';

@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f3dfb4">
-<title>رحلة إلى الصحراء</title>
+<title>الصحراء</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -105,7 +105,7 @@ const scene = new THREE.Scene();
 addLights(scene);
 const { teacher } = buildWorld(scene);
 const proj = makeProjectiles(scene);
-$('throwBtn').innerHTML = '🎯<br>' + T.throwBtn;
+$('throwBtn').innerHTML = '🎯' + (T.throwBtn ? '<br>' + T.throwBtn : '');
 let stunUntil = 0;
 const cam = makeIsoCamera(17);
 
@@ -145,7 +145,7 @@ window.addEventListener('resize', resize); setTimeout(resize, 50);
 
 // ---------- сеть ----------
 const net = connect(onMsg);
-net.onDisconnect = () => { showMsg('⚠️ انقطع الاتصال — أعد تحميل الصفحة'); };
+net.onDisconnect = () => { showMsg(T.sorry); };
 
 $('joinBtn').onclick = () => {
   unlockAudio();
@@ -164,7 +164,7 @@ function onMsg(m) {
     if (m.state === 'intro') startIntro();
   }
   if (m.t === 'full') showMsg(T.full);
-  if (m.t === 'kicked') { net.close(); showMsg('👋'); }
+  if (m.t === 'kicked') { net.close(); showMsg(T.bye); }
   if (m.t === 'intro' && joined) startIntro();
   if (m.t === 'start' && joined) { clockSkew = m.now - Date.now(); endsAt = m.endsAt; startPlay(); }
   if (m.t === 'task') { task = m.task; score = m.score; updateHud(); sayTask(); }
