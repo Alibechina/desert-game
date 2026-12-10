@@ -54,7 +54,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop } from './game.js';
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
 
@@ -82,7 +82,7 @@ $('durMinus').onclick = () => { durIdx = (durIdx - 1 + choices.length) % choices
 $('durPlus').onclick = () => { durIdx = (durIdx + 1) % choices.length; showDur(); };
 showDur();
 const startMsg = () => ({ t: 'start', seconds: choices[durIdx] * 60 });
-const cam = makeIsoCamera(2 * (CFG.map.centerRadius + CFG.map.leafLength) * 0.78);
+const cam = makeIsoCamera(2 * (CFG.map.centerRadius + CFG.map.leafLength + 3) * 0.74);
 const resize = () => resizeCamera(cam, renderer); window.addEventListener('resize', resize); resize();
 placeCamera(cam, new THREE.Vector3(0, 0, 0));
 
@@ -138,14 +138,14 @@ function board(players) {
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function showLobby() {
-  state = 'lobby';
+  state = 'lobby'; musicStop();
   $('lobby').classList.remove('hidden'); $('playBar').classList.add('hidden'); $('podium').classList.add('hidden'); $('hIntro').classList.add('hidden');
 }
 
 // ---------- катсцена ----------
 let introTimer = null;
 $('startBtn').onclick = () => {
-  unlockAudio();
+  unlockAudio(); musicUnlock();
   state = 'intro';
   $('lobby').classList.add('hidden'); $('hIntro').classList.remove('hidden');
   net.send({ t: 'intro' });
@@ -163,13 +163,13 @@ $('stopBtn').onclick = () => net.send({ t: 'stop' });
 $('againBtn').onclick = () => net.send({ t: 'reset' });
 
 function showPlay() {
-  clearTimeout(introTimer); state = 'playing';
+  clearTimeout(introTimer); state = 'playing'; musicPlay();
   $('lobby').classList.add('hidden'); $('hIntro').classList.add('hidden'); $('podium').classList.add('hidden'); $('playBar').classList.remove('hidden');
 }
 
 // ---------- пьедестал как в Kahoot ----------
 function showPodium(r) {
-  state = 'results';
+  state = 'results'; musicStop();
   $('playBar').classList.add('hidden'); $('podium').classList.remove('hidden');
   const steps = { p1: [r[0], 320], p2: [r[1], 220], p3: [r[2], 150] };
   for (const cls of ['p1', 'p2', 'p3']) {

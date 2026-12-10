@@ -61,7 +61,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, screenToWorld, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop } from './game.js';
 
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
@@ -107,7 +107,7 @@ const { teacher } = buildWorld(scene);
 const proj = makeProjectiles(scene);
 $('throwBtn').innerHTML = '🎯' + (T.throwBtn ? '<br>' + T.throwBtn : '');
 let stunUntil = 0;
-const cam = makeIsoCamera(17);
+const cam = makeIsoCamera(19);
 
 // отдельная маленькая сцена для превью персонажа
 const pScene = new THREE.Scene(); addLights(pScene);
@@ -148,7 +148,7 @@ const net = connect(onMsg);
 net.onDisconnect = () => { showMsg(T.sorry); };
 
 $('joinBtn').onclick = () => {
-  unlockAudio();
+  unlockAudio(); if (CFG.music && CFG.music.onPhones) musicUnlock();
   if (!joined) {
     const name = $('name').value.trim(); if (!name) { $('name').focus(); return; }
     try { localStorage.setItem('name', name); } catch (e) {}
@@ -222,6 +222,7 @@ function startPlay() {
   mode = 'play';
   $('setup').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.add('hidden'); $('hud').classList.remove('hidden');
   pos.x = (Math.random() - 0.5) * 3; pos.z = CFG.map.centerRadius * 0.7;
+  if (CFG.music && CFG.music.onPhones) musicPlay();
   resize(); updateHud();
 }
 function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); }
@@ -254,7 +255,7 @@ function toast(text, cls) {
 }
 
 function showResults(ranking) {
-  mode = 'results'; stunUntil = 0; $('throwBtn').classList.add('hidden');
+  mode = 'results'; stunUntil = 0; musicStop(); $('throwBtn').classList.add('hidden');
   $('hud').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.remove('hidden');
   const idx = ranking.findIndex(r => r.id === myId);
   const medals = ['🥇', '🥈', '🥉'];

@@ -160,6 +160,59 @@ export function itemParts(model, color) {
       [G.sphere, '#222', [0, 0.41, 0], [0.06, 0.05, 0.06]],
       [G.box, '#222', [0.38, 0.26, 0], [0.12, 0.05, 0.08]],
       [G.box, '#222', [-0.38, 0.26, 0], [0.12, 0.05, 0.08]]];
+    case 'milk': return [
+      [G.box, '#ffffff', [0, 0.22, 0], [0.24, 0.44, 0.24]],
+      [G.box, color, [0, 0.16, 0.121], [0.2, 0.14, 0.01]],
+      [G.box, color, [0.121, 0.16, 0], [0.01, 0.14, 0.2]],
+      [G.box, '#f2f2f2', [0, 0.47, 0], [0.17, 0.17, 0.24], [0, 0, Math.PI / 4]],
+      [G.box, color, [0, 0.6, 0], [0.04, 0.06, 0.24]]];
+    case 'chicken': return [
+      [G.sphere, color, [0, 0.18, -0.05], [0.22, 0.18, 0.3]],
+      [G.sphere, light, [0.05, 0.27, -0.08], [0.12, 0.06, 0.16]],
+      [G.cyl, '#fbf3e4', [0, 0.18, 0.33], [0.04, 0.22, 0.04], [Math.PI / 2, 0, 0]],
+      [G.sphere, '#fbf3e4', [0.03, 0.18, 0.46], [0.06, 0.06, 0.06]],
+      [G.sphere, '#fbf3e4', [-0.03, 0.18, 0.46], [0.06, 0.06, 0.06]]];
+    case 'fruits': return [
+      [G.sphere, color, [-0.13, 0.13, 0], [0.13, 0.13, 0.13]],
+      [G.cyl, '#5a3d2b', [-0.13, 0.28, 0], [0.012, 0.06, 0.012]],
+      [G.sphere, '#f39c12', [0.13, 0.13, 0.04], [0.13, 0.13, 0.13]],
+      [G.sphere, '#8e44ad', [0.02, 0.1, -0.17], [0.07, 0.07, 0.07]],
+      [G.sphere, '#8e44ad', [0.1, 0.1, -0.16], [0.07, 0.07, 0.07]],
+      [G.sphere, '#8e44ad', [0.06, 0.18, -0.17], [0.07, 0.07, 0.07]],
+      [G.smile, '#f7d21b', [0, 0.1, 0.2], [0.2, 0.17, 0.3], [-Math.PI / 2, 0, Math.PI]]];
+    case 'book': return [
+      [G.box, color, [0, 0.015, 0], [0.42, 0.03, 0.56]],
+      [G.box, '#f7f3e8', [0.01, 0.075, 0], [0.39, 0.09, 0.53]],
+      [G.box, color, [0, 0.135, 0], [0.42, 0.03, 0.56]],
+      [G.box, dark, [-0.2, 0.075, 0], [0.03, 0.15, 0.56]],
+      [G.box, '#f1c40f', [0.02, 0.152, 0], [0.22, 0.005, 0.05]]];
+    case 'pen': return [
+      [G.cyl, color, [0, 0.05, 0], [0.045, 0.55, 0.045], [0, 0, Math.PI / 2]],
+      [G.cone, '#dddddd', [0.32, 0.05, 0], [0.045, 0.1, 0.045], [0, 0, -Math.PI / 2]],
+      [G.cyl, '#222', [0.39, 0.05, 0], [0.012, 0.04, 0.012], [0, 0, Math.PI / 2]],
+      [G.cyl, dark, [-0.2, 0.05, 0], [0.05, 0.18, 0.05], [0, 0, Math.PI / 2]],
+      [G.box, dark, [-0.17, 0.1, 0], [0.14, 0.02, 0.02]]];
+    case 'notebook': return [
+      [G.box, color, [0, 0.025, 0], [0.38, 0.05, 0.5]],
+      [G.box, '#ffffff', [0.02, 0.051, 0], [0.3, 0.004, 0.44]],
+      [G.box, '#9cc3e6', [0.02, 0.054, 0.05], [0.3, 0.003, 0.012]],
+      [G.box, '#9cc3e6', [0.02, 0.054, -0.07], [0.3, 0.003, 0.012]],
+      [G.cyl, '#555', [-0.19, 0.055, 0], [0.025, 0.5, 0.025], [Math.PI / 2, 0, 0]]];
+    case 'clock': return [
+      [G.cyl, color, [0, 0.27, 0], [0.22, 0.12, 0.22], [Math.PI / 2, 0, 0]],
+      [G.cyl, '#ffffff', [0, 0.27, 0.06], [0.18, 0.01, 0.18], [Math.PI / 2, 0, 0]],
+      [G.box, '#222', [0, 0.32, 0.07], [0.02, 0.1, 0.01]],
+      [G.box, '#222', [0.04, 0.27, 0.07], [0.08, 0.02, 0.01]],
+      [G.sphere, '#f1c40f', [0.14, 0.47, 0], [0.07, 0.06, 0.07]],
+      [G.sphere, '#f1c40f', [-0.14, 0.47, 0], [0.07, 0.06, 0.07]],
+      [G.box, dark, [0, 0.04, 0], [0.3, 0.04, 0.08]]];
+    case 'chair': return [
+      [G.box, color, [0, 0.3, 0], [0.4, 0.05, 0.4]],
+      [G.box, color, [0, 0.55, -0.18], [0.4, 0.45, 0.05]],
+      [G.cyl, dark, [0.17, 0.15, 0.17], [0.025, 0.3, 0.025]],
+      [G.cyl, dark, [-0.17, 0.15, 0.17], [0.025, 0.3, 0.025]],
+      [G.cyl, dark, [0.17, 0.15, -0.17], [0.025, 0.3, 0.025]],
+      [G.cyl, dark, [-0.17, 0.15, -0.17], [0.025, 0.3, 0.025]]];
     case 'ball': return [[G.sphere, color, [0, 0.25, 0], [0.25, 0.25, 0.25]]];
     default: return [[G.box, color, [0, 0.2, 0], [0.4, 0.4, 0.4]], [G.box, dark, [0, 0.41, 0], [0.42, 0.04, 0.12]]];
   }
@@ -248,7 +301,10 @@ export function buildWorld(scene) {
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 0.25, 16), mat('#8b5a2b'));
   trunk.position.y = 0.12; world.add(trunk);
 
-  const leafGeo = leafGeometry(M.leafLength + 1.5, 2.1);
+  const nItems = CFG.items.length;
+  // ширина листа подстраивается под количество листьев, чтобы они не налезали друг на друга
+  const leafW = Math.min(2.1, Math.PI * (M.centerRadius + M.leafLength * 0.35) / nItems * 0.75);
+  const leafGeo = leafGeometry(M.leafLength + 1.5, leafW);
   const ribGeo = new THREE.BoxGeometry(M.leafLength + 1.2, 0.04, 0.18); ribGeo.translate((M.leafLength + 1.2) / 2, 0, 0);
   const arrowGeo = arrowGeometry();
   const piles = [];
@@ -260,12 +316,15 @@ export function buildWorld(scene) {
     const rib = new THREE.Mesh(ribGeo, mat(shade(M.leafColor, 0.65)));
     rib.position.set(M.centerRadius - 1, 0.06, 0); holder.add(rib);
     const arrow = new THREE.Mesh(arrowGeo, mat('#fff4c2'));
-    arrow.position.set(M.centerRadius + 1.2, 0.08, 0); holder.add(arrow);
+    arrow.position.set(M.centerRadius + (nItems > 10 && i % 2 ? 3.8 : 1.2), 0.08, 0); holder.add(arrow);
+    if (nItems > 10) arrow.scale.set(1, 1, Math.min(1, leafW / 2));
 
     // табличка у основания листа
     // (стрелка нарисована на земле и всегда смотрит вдоль листа к предметам)
     const sign2 = textSprite(item.word, { fontSize: 64, scale: 1.35, border: item.color });
-    const sx = Math.cos(ang) * (M.centerRadius + 0.6), sz = Math.sin(ang) * (M.centerRadius + 0.6);
+    // таблички через одну — ближе и дальше от центра, чтобы при многих листьях они не перекрывались
+    const sr = M.centerRadius + 0.6 + (nItems > 10 && i % 2 ? 2.6 : 0);
+    const sx = Math.cos(ang) * sr, sz = Math.sin(ang) * sr;
     sign2.position.set(sx, 1.4, sz); world.add(sign2);
     const post = new THREE.Mesh(G.cyl, mat('#7a5230')); post.scale.set(0.07, 1.2, 0.07); post.position.set(sx, 0.6, sz); world.add(post);
 
@@ -430,6 +489,26 @@ export function makeProjectiles(scene) {
       }
     },
   };
+}
+
+// ---------- музыка ----------
+let musicEl = null, fadeT = null;
+function musicAudio() {
+  const M = CFG.music; if (!M || !M.file) return null;
+  if (!musicEl) { musicEl = new Audio(M.file); musicEl.loop = true; musicEl.preload = 'auto'; }
+  return musicEl;
+}
+export function musicUnlock() { // вызывать при нажатии кнопки (нужно для iPhone)
+  const a = musicAudio(); if (!a) return;
+  try { a.volume = 0; const p = a.play(); if (p) p.then(() => { a.pause(); a.currentTime = 0; }).catch(() => {}); } catch (e) {}
+}
+export function musicPlay() {
+  const a = musicAudio(); if (!a) return; clearInterval(fadeT);
+  a.volume = CFG.music.volume; a.currentTime = 0; a.play().catch(() => {});
+}
+export function musicStop() {
+  const a = musicAudio(); if (!a || a.paused) return; clearInterval(fadeT);
+  fadeT = setInterval(() => { a.volume = Math.max(0, a.volume - 0.04); if (a.volume <= 0) { a.pause(); clearInterval(fadeT); } }, 80);
 }
 
 // ---------- голос ----------

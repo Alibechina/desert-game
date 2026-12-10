@@ -14,7 +14,7 @@ window.GAME_CONFIG = {
 
   // ---------- Общее ----------
   gameSeconds: 120,        // длительность по умолчанию (хост может поменять стрелочками в лобби)
-  durationChoices: [1, 2, 3], // из каких вариантов (в минутах) хост выбирает стрелочками
+  durationChoices: [1, 2, 3, 4, 5], // из каких вариантов (в минутах) хост выбирает стрелочками
   maxPlayers: 15,          // максимум игроков (хост не считается)
   pickupDelayMs: 350,      // как быстро набираются предметы из кучи (миллисекунды на 1 штуку)
 
@@ -45,7 +45,9 @@ window.GAME_CONFIG = {
   // word    — слово на арабском (это пишется на экране и на табличке)
   // say     — что произносит голос (обычно то же слово, можно с огласовками)
   // model   — как выглядит предмет. Варианты:
-  //           "teapot" (чайник), "bread" (лепёшка), "sweets" (сладости),
+  //           "teapot" (чайник), "bread" (лепёшка), "sweets" (сладости), "milk" (молоко),
+  //           "chicken" (курица), "fruits" (фрукты), "book" (книга), "pen" (ручка),
+  //           "notebook" (тетрадь), "clock" (часы), "chair" (стул),
   //           "juice" (коробка сока), "dallah" (кофейник), "meat" (мясо),
   //           "sugar" (кубики сахара), "water" (бутылка), "pot" (кастрюля),
   //           "box" (просто коробка), "ball" (шар)
@@ -54,15 +56,22 @@ window.GAME_CONFIG = {
   //           например "audio/shai.mp3". Если пусто — читает синтезатор речи.
   // amount  — (не обязательно) своё [мин, макс] для этого предмета
   items: [
-    { id: "tea",    word: "شاي",       say: "شَاي",        model: "teapot", color: "#c0392b", audio: "" },
-    { id: "bread",  word: "خبز عربي",  say: "خُبْز عَرَبِيّ", model: "bread",  color: "#e2b874", audio: "" },
-    { id: "sweets", word: "حلويات",    say: "حَلَوِيَّات",   model: "sweets", color: "#e67e22", audio: "" },
-    { id: "juice",  word: "عصير",      say: "عَصِير",       model: "juice",  color: "#f39c12", audio: "" },
-    { id: "coffee", word: "قهوة",      say: "قَهْوَة",       model: "dallah", color: "#d4a017", audio: "" },
-    { id: "meat",   word: "لحم",       say: "لَحْم",        model: "meat",   color: "#b03a48", audio: "" },
-    { id: "sugar",  word: "سكر",       say: "سُكَّر",        model: "sugar",  color: "#f4f4f4", audio: "" },
-    { id: "water",  word: "ماء",       say: "مَاء",         model: "water",  color: "#3498db", audio: "" },
-    { id: "pot",    word: "قدر",       say: "قِدْر",         model: "pot",    color: "#555c66", audio: "" },
+    { id: "tea",      word: "شاي",       say: "شَاي",          model: "teapot",   color: "#c0392b", audio: "" },
+    { id: "bread",    word: "خبز عربي",  say: "خُبْز عَرَبِيّ",   model: "bread",    color: "#e2b874", audio: "" },
+    { id: "sweets",   word: "حلويات",    say: "حَلَوِيَّات",     model: "sweets",   color: "#e67e22", audio: "" },
+    { id: "juice",    word: "عصير",      say: "عَصِير",         model: "juice",    color: "#f39c12", audio: "" },
+    { id: "coffee",   word: "قهوة",      say: "قَهْوَة",         model: "dallah",   color: "#d4a017", audio: "" },
+    { id: "meat",     word: "لحم",       say: "لَحْم",          model: "meat",     color: "#b03a48", audio: "" },
+    { id: "sugar",    word: "سكر",       say: "سُكَّر",          model: "sugar",    color: "#f4f4f4", audio: "" },
+    { id: "water",    word: "ماء",       say: "مَاء",           model: "water",    color: "#3498db", audio: "" },
+    { id: "milk",     word: "حليب",      say: "حَلِيب",         model: "milk",     color: "#2e86de", audio: "" },
+    { id: "chicken",  word: "دجاج",      say: "دَجَاج",         model: "chicken",  color: "#c8752e", audio: "" },
+    { id: "fruits",   word: "فواكه",     say: "فَوَاكِه",        model: "fruits",   color: "#e74c3c", audio: "" },
+    { id: "book",     word: "كتاب",      say: "كِتَاب",         model: "book",     color: "#8e44ad", audio: "" },
+    { id: "pen",      word: "قلم",       say: "قَلَم",          model: "pen",      color: "#1f5fbf", audio: "" },
+    { id: "notebook", word: "دفتر",      say: "دَفْتَر",         model: "notebook", color: "#27ae60", audio: "" },
+    { id: "clock",    word: "ساعة",      say: "سَاعَة",         model: "clock",    color: "#e74c3c", audio: "" },
+    { id: "chair",    word: "كرسي",      say: "كُرْسِيّ",        model: "chair",    color: "#a0522d", audio: "" },
   ],
 
   // ---------- Тексты (арабский, фусха) ----------
@@ -101,6 +110,14 @@ window.GAME_CONFIG = {
     introSecondsPerLine: 3, // сколько секунд показывается каждая реплика
   },
 
+  // ---------- Музыка во время игры ----------
+  // Положи mp3 в папку public/audio и впиши имя, например "audio/music.mp3". Пусто "" — без музыки.
+  music: {
+    file: "",
+    volume: 0.4,        // громкость от 0 до 1
+    onPhones: false,    // true — музыка играет ещё и на телефонах (обычно хватает колонок у проектора)
+  },
+
   // ---------- Голос ----------
   voice: {
     enabled: true,   // false — выключить голос совсем
@@ -115,8 +132,8 @@ window.GAME_CONFIG = {
 
   // ---------- Карта ----------
   map: {
-    centerRadius: 7,     // радиус песчаной площадки в центре
-    leafLength: 16,      // длина листа пальмы (дорожки к предметам)
+    centerRadius: 9,     // радиус песчаной площадки в центре
+    leafLength: 20,      // длина листа пальмы (дорожки к предметам)
     pileRadius: 2.2,     // размер кучи предметов
     backpackRadius: 3.2, // насколько близко подойти к рюкзаку, чтобы сдать вещи
     sandColor: "#e8cf9a",
@@ -125,7 +142,7 @@ window.GAME_CONFIG = {
   },
 
   // ---------- Скорость ----------
-  playerSpeed: 9,        // скорость бега игрока
+  playerSpeed: 10,        // скорость бега игрока
 
   // ---------- Цвета, из которых игроки выбирают ----------
   palette: ["#e74c3c", "#e67e22", "#f1c40f", "#2ecc71", "#1abc9c", "#3498db", "#9b59b6", "#ecf0f1", "#34495e", "#111111", "#8e5b3a", "#ff7eb6"],
