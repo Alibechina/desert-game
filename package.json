@@ -1,0 +1,9 @@
+{
+  "name": "desert-trip-game",
+  "version": "1.0.0",
+  "description": "Arabic class multiplayer game",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {}
+}

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رحلة إلى الصحراء — المعلّم</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body class="host">
+<canvas id="c"></canvas>
+
+<div id="lobby">
+  <div class="card" id="qrCard">
+    <img id="qr" alt="QR">
+    <div id="url"></div>
+    <div id="scan"></div>
+  </div>
+  <div class="card">
+    <h1 id="hTitle"></h1>
+    <div id="pcount"></div>
+    <div id="plist"></div>
+    <button id="startBtn" class="hbtn"></button>
+  </div>
+</div>
+
+<div class="hostbar hidden" id="playBar">
+  <div id="hBoard"></div>
+  <div id="hTimer"></div>
+  <button id="stopBtn" class="hbtn red"></button>
+</div>
+
+<div id="hIntro" class="hidden">
+  <div class="bubble"><b id="hIntroName"></b><p id="hIntroText"></p></div>
+  <button id="skipBtn" class="hbtn gray"></button>
+</div>
+
+<div id="podium" class="hidden">
+  <h1 id="pTitle"></h1>
+  <div id="podiumBtns"><button id="againBtn" class="hbtn"></button></div>
+  <div id="restList"></div>
+  <div class="steps">
+    <div class="step p2"><div class="who"></div><div class="pts"></div><div class="block">٢</div></div>
+    <div class="step p1"><div class="who"></div><div class="pts"></div><div class="block">١</div></div>
+    <div class="step p3"><div class="who"></div><div class="pts"></div><div class="block">٣</div></div>
+  </div>
+</div>
+
+<script type="module">
+import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, addLights,
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect } from './game.js';
+const T = CFG.texts;
+const $ = (id) => document.getElementById(id);
+
+const joinUrl = location.origin + '/';
+$('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=10&data=' + encodeURIComponent(joinUrl);
+$('url').textContent = joinUrl.replace(/^https?:\/\//, '');
+$('scan').textContent = T.scanToJoin;
+$('hTitle').textContent = T.title; $('startBtn').textContent = T.start; $('stopBtn').textContent = T.stop;
+$('skipBtn').textContent = T.skip; $('hIntroName').textContent = T.teacherName; $('pTitle').textContent = T.results; $('againBtn').textContent = T.again;
+
+await loadFonts();
+const renderer = makeRenderer($('c'), true);
+const scene = new THREE.Scene(); addLights(scene);
+const { teacher } = buildWorld(scene);
+const cam = makeIsoCamera(2 * (CFG.map.centerRadius + CFG.map.leafLength) * 0.78);
+const resize = () => resizeCamera(cam, renderer); window.addEventListener('resize', resize); resize();
+placeCamera(cam, new THREE.Vector3(0, 0, 0));
+
+
+let state = 'lobby', endsAt = 0, skew = 0;
+const chars = new Map();
+
+const net = connect(onMsg, (api) => api.send({ t: 'host' }));
+net.onDisconnect = () => { setTimeout(() => location.reload(), 2000); };
+
+function onMsg(m) {
+  if (m.t === 'kicked') { document.body.innerHTML = '<h1 style="text-align:center;margin-top:30vh">هذه الصفحة مفتوحة في مكان آخر</h1>'; }
+  if (m.t === 'lobby') {
+    $('pcount').textContent = `${T.players}: ${ar(m.players.length)} / ${ar(m.max)}`;
+    $('plist').innerHTML = '';
+    for (const p of m.players) {
+      const s = document.createElement('span'); s.textContent = p.name; s.style.borderBottomColor = (p.look && p.look.topColor) || '#ccc';
+      s.title = '✖'; s.onclick = () => { if (confirm('✖ ' + p.name + '?')) net.send({ t: 'kick', id: p.id }); };
+      $('plist').appendChild(s);
+    }
+    if (m.state === 'lobby' && state !== 'lobby') showLobby();
+  }
+  if (m.t === 'intro') { /* показываем у себя */ }
+  if (m.t === 'start') { skew = m.now - Date.now(); endsAt = m.endsAt; showPlay(); }
+  if (m.t === 'state') { syncChars(m.players); if (state === 'playing') board(m.players); }
+  if (m.t === 'results') showPodium(m.ranking);
+  if (m.t === 'reset') showLobby();
+}
+
+function syncChars(list) {
+  const seen = new Set();
+  for (const p of list) {
+    seen.add(p.id);
+    let o = chars.get(p.id); const key = JSON.stringify(p.look);
+    if (!o || o.key !== key) {
+      if (o) scene.remove(o.ch);
+      const ch = makeCharacter(p.look); scene.add(ch);
+      const label = textSprite(p.name, { fontSize: 44, scale: 0.75, bg: 'rgba(255,255,255,0.85)' }); label.position.y = 3.4; ch.add(label);
+      ch.position.set(p.x, 0, p.z);
+      o = { ch, key }; chars.set(p.id, o);
+    }
+    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving;
+    setCarry(o.ch, p.carry, p.carryCount);
+  }
+  for (const [id, o] of chars) if (!seen.has(id)) { scene.remove(o.ch); chars.delete(id); }
+}
+function board(players) {
+  const top = [...players].sort((a, b) => b.score - a.score).slice(0, 5);
+  $('hBoard').innerHTML = top.map((p, i) => `<div><span>${['🥇','🥈','🥉'][i] || ar(i + 1)} ${esc(p.name)}</span><b>${ar(p.score)}</b></div>`).join('');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function showLobby() {
+  state = 'lobby';
+  $('lobby').classList.remove('hidden'); $('playBar').classList.add('hidden'); $('podium').classList.add('hidden'); $('hIntro').classList.add('hidden');
+}
+
+// ---------- катсцена ----------
+let introTimer = null;
+$('startBtn').onclick = () => {
+  unlockAudio();
+  state = 'intro';
+  $('lobby').classList.add('hidden'); $('hIntro').classList.remove('hidden');
+  net.send({ t: 'intro' });
+  let i = 0;
+  const next = () => {
+    if (state !== 'intro') return;
+    if (i >= T.intro.length) { net.send({ t: 'start' }); return; }
+    const line = T.intro[i++]; $('hIntroText').textContent = line; say(line);
+    introTimer = setTimeout(next, T.introSecondsPerLine * 1000);
+  };
+  next();
+};
+$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} net.send({ t: 'start' }); };
+$('stopBtn').onclick = () => net.send({ t: 'stop' });
+$('againBtn').onclick = () => net.send({ t: 'reset' });
+
+function showPlay() {
+  clearTimeout(introTimer); state = 'playing';
+  $('lobby').classList.add('hidden'); $('hIntro').classList.add('hidden'); $('podium').classList.add('hidden'); $('playBar').classList.remove('hidden');
+}
+
+// ---------- пьедестал как в Kahoot ----------
+function showPodium(r) {
+  state = 'results';
+  $('playBar').classList.add('hidden'); $('podium').classList.remove('hidden');
+  const steps = { p1: [r[0], 320], p2: [r[1], 220], p3: [r[2], 150] };
+  for (const cls of ['p1', 'p2', 'p3']) {
+    const el = document.querySelector('.' + cls); el.classList.remove('show');
+    el.querySelector('.block').style.height = '0px';
+    const [p] = steps[cls];
+    el.querySelector('.who').textContent = p ? p.name : '';
+    el.querySelector('.pts').textContent = p ? '⭐ ' + ar(p.score) : '';
+  }
+  $('restList').innerHTML = r.slice(3, 15).map((p, i) => `<div>${ar(i + 4)}. ${esc(p.name)} — ${ar(p.score)}</div>`).join('');
+  const reveal = (cls, delay) => setTimeout(() => { const el = document.querySelector('.' + cls); el.querySelector('.block').style.height = steps[cls][1] + 'px'; el.classList.add('show'); }, delay);
+  reveal('p3', 400); reveal('p2', 1800); reveal('p1', 3400);
+}
+
+// ---------- цикл ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const k = Math.min(1, dt * 12);
+  for (const o of chars.values()) {
+    o.ch.position.x += (o.tx - o.ch.position.x) * k; o.ch.position.z += (o.tz - o.ch.position.z) * k;
+    let d = o.ry - o.ch.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.ch.rotation.y += d * k;
+    animateCharacter(o.ch, o.moving, dt);
+  }
+  animateCharacter(teacher, state === 'intro', dt * (state === 'intro' ? 0.3 : 1));
+  if (state === 'playing') {
+    const left = Math.max(0, Math.ceil((endsAt - (Date.now() + skew)) / 1000));
+    const txt = '⏱ ' + ar(Math.floor(left / 60)) + ':' + ar(String(left % 60).padStart(2, '0'));
+    if ($('hTimer').textContent !== txt) $('hTimer').textContent = txt;
+  }
+  renderer.render(scene, cam);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

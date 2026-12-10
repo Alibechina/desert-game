@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f3dfb4">
+<title>رحلة إلى الصحراء</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body class="player">
+<canvas id="c"></canvas>
+
+<!-- экран выбора персонажа -->
+<div id="setup" class="panel bottom">
+  <h1 id="tTitle"></h1>
+  <input id="name" maxlength="14" autocomplete="off">
+  <div class="row"><label id="lHair"></label><div id="oHair" class="opts"></div></div>
+  <div class="row"><label id="lHairColor"></label><div id="oHairColor" class="swatches"></div></div>
+  <div class="row"><label id="lTop"></label><div id="oTop" class="opts"></div></div>
+  <div class="row"><label id="lTopColor"></label><div id="oTopColor" class="swatches"></div></div>
+  <div class="row"><label id="lPants"></label><div id="oPants" class="swatches"></div></div>
+  <div class="row"><label id="lShoes"></label><div id="oShoes" class="swatches"></div></div>
+  <div class="row"><label id="lSkin"></label><div id="oSkin" class="swatches"></div></div>
+  <div id="waitMsg" class="wait hidden"></div>
+  <button id="joinBtn" class="big"></button>
+</div>
+
+<!-- катсцена -->
+<div id="intro" class="hidden"><div class="bubble"><b id="introName"></b><p id="introText"></p></div></div>
+
+<!-- игровой интерфейс -->
+<div id="hud" class="hidden">
+  <div id="timer" class="chip"></div>
+  <div id="score" class="chip"></div>
+  <div id="task">
+    <div id="taskLine"></div>
+    <div id="taskProg"></div>
+    <button id="replay" aria-label="replay">🔊</button>
+  </div>
+  <div id="carryInfo" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="stick" class="hidden"><div id="knob"></div></div>
+</div>
+
+<!-- результаты -->
+<div id="results" class="panel center hidden">
+  <h1 id="rTitle"></h1>
+  <div id="rPlace"></div>
+  <ol id="rList"></ol>
+</div>
+
+<div id="msg" class="panel center hidden"></div>
+
+<script type="module">
+import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, screenToWorld, addLights,
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect } from './game.js';
+
+const T = CFG.texts;
+const $ = (id) => document.getElementById(id);
+const ITEMS = Object.fromEntries(CFG.items.map(i => [i.id, i]));
+
+// ---------- тексты интерфейса ----------
+$('tTitle').textContent = T.joinTitle; $('name').placeholder = T.namePlaceholder; $('joinBtn').textContent = T.joinButton;
+$('lHair').textContent = T.hair; $('lHairColor').textContent = T.hairColor; $('lTop').textContent = T.top; $('lTopColor').textContent = T.topColor;
+$('lPants').textContent = T.pants; $('lShoes').textContent = T.shoes; $('lSkin').textContent = T.skin;
+$('waitMsg').textContent = T.waiting; $('rTitle').textContent = T.results; $('introName').textContent = T.teacherName;
+
+// ---------- внешний вид ----------
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+let look = { hair: Math.floor(Math.random() * 3), hairColor: pick(['#222222', '#5a3d2b', '#8e5b3a', '#111111']), top: Math.floor(Math.random() * 3),
+  topColor: pick(CFG.palette), pants: '#34495e', shoes: '#111111', skin: pick(CFG.skinTones) };
+try { const saved = JSON.parse(localStorage.getItem('look')); if (saved) look = Object.assign(look, saved); const n = localStorage.getItem('name'); if (n) $('name').value = n; } catch (e) {}
+
+function opts(el, labels, key) {
+  el.innerHTML = '';
+  labels.forEach((lab, i) => { const b = document.createElement('button'); b.textContent = lab; if (look[key] === i) b.className = 'on';
+    b.onclick = () => { look[key] = i; opts(el, labels, key); lookChanged(); }; el.appendChild(b); });
+}
+function swatches(el, colors, key) {
+  el.innerHTML = '';
+  colors.forEach(c => { const b = document.createElement('button'); b.style.background = c; if (look[key] === c) b.className = 'on';
+    b.onclick = () => { look[key] = c; swatches(el, colors, key); lookChanged(); }; el.appendChild(b); });
+}
+const hairColors = ['#111111', '#3b2516', '#6b4226', '#a0522d', '#d4a017', '#f1e3b0', '#c0392b', '#3498db', '#9b59b6', '#ff7eb6', '#ecf0f1'];
+function buildOptions() {
+  opts($('oHair'), T.hairs, 'hair'); swatches($('oHairColor'), hairColors, 'hairColor');
+  opts($('oTop'), T.tops, 'top'); swatches($('oTopColor'), CFG.palette, 'topColor');
+  swatches($('oPants'), CFG.palette, 'pants'); swatches($('oShoes'), CFG.palette, 'shoes'); swatches($('oSkin'), CFG.skinTones, 'skin');
+}
+buildOptions();
+
+// ---------- 3D ----------
+await loadFonts();
+const canvas = $('c');
+const renderer = makeRenderer(canvas, false);
+const scene = new THREE.Scene();
+addLights(scene);
+const { teacher } = buildWorld(scene);
+const cam = makeIsoCamera(17);
+
+// отдельная маленькая сцена для превью персонажа
+const pScene = new THREE.Scene(); addLights(pScene);
+const pCam = makeIsoCamera(4.2);
+let preview = makeCharacter(look); pScene.add(preview);
+
+function lookChanged() {
+  pScene.remove(preview); preview = makeCharacter(look); pScene.add(preview);
+  try { localStorage.setItem('look', JSON.stringify(look)); } catch (e) {}
+  if (joined) net.send({ t: 'look', look });
+  if (me) { scene.remove(me); me = makeCharacter(look); scene.add(me); me.add(myLabel); }
+}
+
+let mode = 'setup'; // setup | wait | intro | play | results
+let joined = false, myId = null;
+let me = null, myLabel = null;
+const pos = { x: 0, z: 5, ry: 0 };
+const others = new Map(); // id -> { ch, label, tx, tz, ry, moving }
+let task = null, carry = null, carryCount = 0, score = 0, endsAt = 0, clockSkew = 0;
+
+function resize() {
+  if (mode === 'setup' || mode === 'wait') {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    const aspect = window.innerWidth / window.innerHeight;
+    // персонаж по центру свободной верхней части экрана (снизу панель)
+    const panelFrac = Math.min(0.75, ($('setup').offsetHeight || window.innerHeight * 0.6) / window.innerHeight);
+    const f = Math.max(0.2, 1 - panelFrac);
+    const H = Math.max(3.6, 3.4 / f);
+    const top = H * f / 2, bottom = top - H; const halfW = H * aspect / 2;
+    pCam.left = -halfW; pCam.right = halfW; pCam.top = top; pCam.bottom = bottom; pCam.updateProjectionMatrix();
+  }
+  resizeCamera(cam, renderer);
+}
+window.addEventListener('resize', resize); setTimeout(resize, 50);
+
+// ---------- сеть ----------
+const net = connect(onMsg);
+net.onDisconnect = () => { showMsg('⚠️ انقطع الاتصال — أعد تحميل الصفحة'); };
+
+$('joinBtn').onclick = () => {
+  unlockAudio();
+  if (!joined) {
+    const name = $('name').value.trim(); if (!name) { $('name').focus(); return; }
+    try { localStorage.setItem('name', name); } catch (e) {}
+    net.send({ t: 'join', name, look });
+  }
+};
+
+function onMsg(m) {
+  if (m.t === 'hello' && m.role === 'player') {
+    joined = true; myId = m.id; mode = 'wait';
+    $('waitMsg').classList.remove('hidden'); $('joinBtn').classList.add('hidden'); $('name').disabled = true;
+    makeMe(); setTimeout(resize, 30);
+    if (m.state === 'intro') startIntro();
+  }
+  if (m.t === 'full') showMsg(T.full);
+  if (m.t === 'kicked') { net.close(); showMsg('👋'); }
+  if (m.t === 'intro' && joined) startIntro();
+  if (m.t === 'start' && joined) { clockSkew = m.now - Date.now(); endsAt = m.endsAt; startPlay(); }
+  if (m.t === 'task') { task = m.task; score = m.score; updateHud(); sayTask(); }
+  if (m.t === 'progress') { task = m.task; updateHud(); }
+  if (m.t === 'carry') { carry = m.carry; carryCount = m.carryCount; if (me) setCarry(me, carry, carryCount); updateHud(); }
+  if (m.t === 'good') { score = m.score; toast(T.good + '  +' + ar(m.gained), 'good'); updateHud(); }
+  if (m.t === 'wrong') { score = m.score; toast(T.wrong, 'bad'); updateHud(); }
+  if (m.t === 'state') syncOthers(m.players);
+  if (m.t === 'results') showResults(m.ranking);
+  if (m.t === 'reset') { mode = 'wait'; task = null; carry = null; carryCount = 0; score = 0; if (me) setCarry(me, null, 0);
+    $('results').classList.add('hidden'); $('hud').classList.add('hidden'); $('setup').classList.remove('hidden'); resize(); }
+}
+
+function makeMe() {
+  me = makeCharacter(look); scene.add(me);
+  myLabel = textSprite($('name').value.trim(), { fontSize: 44, scale: 0.55, bg: 'rgba(255,255,255,0.9)', border: '#f1c40f' });
+  myLabel.position.y = 3.35; me.add(myLabel);
+}
+
+function syncOthers(list) {
+  const seen = new Set();
+  for (const p of list) {
+    if (p.id === myId) continue;
+    seen.add(p.id);
+    let o = others.get(p.id);
+    if (!o || o.lookKey !== JSON.stringify(p.look)) {
+      if (o) scene.remove(o.ch);
+      const ch = makeCharacter(p.look); scene.add(ch);
+      const label = (o && o.label) || textSprite(p.name, { fontSize: 44, scale: 0.5, bg: 'rgba(255,255,255,0.85)' });
+      label.position.y = 3.35; ch.add(label);
+      o = { ch, label, lookKey: JSON.stringify(p.look), x: p.x, z: p.z };
+      ch.position.set(p.x, 0, p.z); others.set(p.id, o);
+    }
+    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving;
+    setCarry(o.ch, p.carry, p.carryCount);
+  }
+  for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.ch); others.delete(id); }
+}
+
+// ---------- катсцена ----------
+let introTimer = null;
+function startIntro() {
+  mode = 'intro'; $('setup').classList.add('hidden'); $('intro').classList.remove('hidden'); resize();
+  let i = 0;
+  const next = () => { if (mode !== 'intro') return; if (i >= T.intro.length) return; $('introText').textContent = T.intro[i++]; introTimer = setTimeout(next, T.introSecondsPerLine * 1000); };
+  next();
+}
+
+// ---------- игра ----------
+function startPlay() {
+  clearTimeout(introTimer);
+  mode = 'play';
+  $('setup').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.add('hidden'); $('hud').classList.remove('hidden');
+  pos.x = (Math.random() - 0.5) * 3; pos.z = CFG.map.centerRadius * 0.7;
+  resize(); updateHud();
+}
+function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); }
+$('replay').onclick = (e) => { e.stopPropagation(); sayTask(); };
+
+function updateHud() {
+  if (!task) return;
+  const it = ITEMS[task.item];
+  $('taskLine').innerHTML = `${T.bring} <b class="num">${ar(task.need)}</b> × <b>${it.word}</b>`;
+  $('taskProg').textContent = ar(task.done) + ' / ' + ar(task.need);
+  $('score').textContent = '⭐ ' + ar(score);
+  if (carry) {
+    const c = ITEMS[carry];
+    $('carryInfo').innerHTML = `🎒 ${ar(carryCount)} × ${c.word}` + (carry === task.item ? '' : ` — <span class="warn">${T.goBack}</span>`);
+    $('carryInfo').classList.remove('hidden');
+  } else $('carryInfo').classList.add('hidden');
+}
+let toastT = null;
+function toast(text, cls) {
+  const el = $('toast'); el.textContent = text; el.className = cls; clearTimeout(toastT);
+  toastT = setTimeout(() => el.className = 'hidden', 1300);
+}
+
+function showResults(ranking) {
+  mode = 'results';
+  $('hud').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.remove('hidden');
+  const idx = ranking.findIndex(r => r.id === myId);
+  const medals = ['🥇', '🥈', '🥉'];
+  $('rPlace').innerHTML = idx >= 0 ? `${T.yourPlace}: <b>${medals[idx] || ''} ${ar(idx + 1)}</b><br><span>⭐ ${ar(ranking[idx].score)}</span>` : '';
+  $('rList').innerHTML = ranking.slice(0, 10).map((r, i) => `<li class="${r.id === myId ? 'me' : ''}"><span>${medals[i] || ar(i + 1)}</span> ${escapeHtml(r.name)} <b>${ar(r.score)}</b></li>`).join('');
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function showMsg(t) { $('msg').textContent = t; $('msg').classList.remove('hidden'); }
+
+// ---------- управление: джойстик + клавиатура ----------
+const input = { x: 0, y: 0 };
+const stick = $('stick'), knob = $('knob');
+let touchId = null, sx = 0, sy = 0;
+const R = 55;
+window.addEventListener('touchstart', (e) => {
+  if (mode !== 'play' || touchId !== null) return;
+  const t = e.changedTouches[0]; if (t.target.closest && t.target.closest('button')) return;
+  touchId = t.identifier; sx = t.clientX; sy = t.clientY;
+  stick.style.left = (sx - 70) + 'px'; stick.style.top = (sy - 70) + 'px'; stick.classList.remove('hidden'); knob.style.transform = '';
+  e.preventDefault();
+}, { passive: false });
+window.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) if (t.identifier === touchId) {
+    let dx = t.clientX - sx, dy = t.clientY - sy; const d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    input.x = dx / R; input.y = -dy / R;
+  }
+  if (mode === 'play') e.preventDefault();
+}, { passive: false });
+const endTouch = (e) => { for (const t of e.changedTouches) if (t.identifier === touchId) { touchId = null; input.x = 0; input.y = 0; stick.classList.add('hidden'); } };
+window.addEventListener('touchend', endTouch); window.addEventListener('touchcancel', endTouch);
+const keys = {};
+window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') keys[e.code] = true; });
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+// ---------- главный цикл ----------
+let last = performance.now(), sendT = 0, lastSent = '';
+const camTarget = new THREE.Vector3();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+  if (mode === 'setup' || mode === 'wait') {
+    preview.rotation.y += dt * 0.8; animateCharacter(preview, false, dt);
+    placeCamera(pCam, new THREE.Vector3(0, 1.1, 0));
+    renderer.render(pScene, pCam);
+    return;
+  }
+
+  // движение
+  let jx = input.x, jy = input.y;
+  if (keys.KeyW || keys.ArrowUp) jy = 1; if (keys.KeyS || keys.ArrowDown) jy = -1;
+  if (keys.KeyD || keys.ArrowRight) jx = 1; if (keys.KeyA || keys.ArrowLeft) jx = -1;
+  const mag = Math.min(1, Math.hypot(jx, jy));
+  const moving = mode === 'play' && mag > 0.15;
+  if (moving) {
+    const w = screenToWorld(jx, jy); const l = Math.hypot(w.x, w.z) || 1;
+    pos.x += (w.x / l) * CFG.playerSpeed * mag * dt; pos.z += (w.z / l) * CFG.playerSpeed * mag * dt;
+    pos.ry = Math.atan2(w.x, w.z);
+    const lim = CFG.map.centerRadius + CFG.map.leafLength + 4; const d = Math.hypot(pos.x, pos.z);
+    if (d > lim) { pos.x *= lim / d; pos.z *= lim / d; }
+    // не проходить сквозь рюкзак
+    const bd = Math.hypot(pos.x, pos.z); if (bd < 1.4) { pos.x *= 1.4 / (bd || 1); pos.z *= 1.4 / (bd || 1); }
+  }
+  if (me) {
+    me.position.set(pos.x, 0, pos.z);
+    let diff = pos.ry - me.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); me.rotation.y += diff * Math.min(1, dt * 14);
+    animateCharacter(me, moving, dt);
+  }
+  sendT += dt;
+  if (mode === 'play' && sendT > 0.066) {
+    sendT = 0;
+    const s = pos.x.toFixed(2) + ',' + pos.z.toFixed(2) + ',' + moving;
+    if (s !== lastSent) { lastSent = s; net.send({ t: 'pos', x: pos.x, z: pos.z, ry: pos.ry, moving }); }
+  }
+  // другие игроки — плавно
+  const k = Math.min(1, dt * 12);
+  for (const o of others.values()) {
+    o.ch.position.x += (o.tx - o.ch.position.x) * k; o.ch.position.z += (o.tz - o.ch.position.z) * k;
+    let diff = o.ry - o.ch.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); o.ch.rotation.y += diff * k;
+    animateCharacter(o.ch, o.moving, dt);
+  }
+  animateCharacter(teacher, false, dt);
+
+  // таймер
+  if (mode === 'play') {
+    const left = Math.max(0, Math.ceil((endsAt - (Date.now() + clockSkew)) / 1000));
+    const txt = '⏱ ' + ar(Math.floor(left / 60)) + ':' + ar(String(left % 60).padStart(2, '0'));
+    if ($('timer').textContent !== txt) $('timer').textContent = txt;
+  }
+
+  camTarget.set(pos.x, 0, pos.z);
+  placeCamera(cam, camTarget);
+  renderer.render(scene, cam);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
