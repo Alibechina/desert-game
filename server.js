@@ -84,7 +84,8 @@ function parseFrame(buf) {
 // ---------- логика игры ----------
 let host = null;
 const players = new Map(); // id -> player
-let state = 'lobby';       // lobby | intro | playing | results
+let state = 'lobby';       // lobby | countdown | playing | results
+let countdownTimer = null;
 let endsAt = 0;
 let nextId = 1;
 
@@ -151,9 +152,16 @@ function onMessage(conn, m) {
   }
   if (conn.role === 'host') {
     if (m.t === 'intro' && state === 'lobby') { CFG = loadConfig(); state = 'intro'; broadcast({ t: 'intro' }); }
-    if (m.t === 'start' && (state === 'lobby' || state === 'intro')) startGame(m.seconds);
+    if (m.t === 'start' && (state === 'lobby' || state === 'intro')) {
+      // отсчёт ٣ ٢ ١ يلّا! на всех экранах, потом старт
+      state = 'countdown';
+      const ms = (CFG.countdownMs || 3600);
+      broadcast({ t: 'countdown', ms });
+      clearTimeout(countdownTimer);
+      countdownTimer = setTimeout(() => { if (state === 'countdown') startGame(m.seconds); }, ms);
+    }
     if (m.t === 'stop' && state === 'playing') endGame();
-    if (m.t === 'reset') { state = 'lobby'; for (const p of players.values()) { p.score = 0; p.tasksDone = 0; p.task = null; p.carry = null; p.carryCount = 0; } broadcast({ t: 'reset' }); broadcast(lobbyInfo()); }
+    if (m.t === 'reset') { clearTimeout(countdownTimer); state = 'lobby'; for (const p of players.values()) { p.score = 0; p.tasksDone = 0; p.task = null; p.carry = null; p.carryCount = 0; } broadcast({ t: 'reset' }); broadcast(lobbyInfo()); }
     if (m.t === 'kick') { const p = players.get(m.id); if (p) { p.conn.send({ t: 'kicked' }); players.delete(m.id); broadcast(lobbyInfo()); } }
     return;
   }

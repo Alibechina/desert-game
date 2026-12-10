@@ -101,3 +101,26 @@ body.host .hostbar > * { pointer-events: auto; }
 #board .me { background: #fff2b3; border-radius: 8px; padding: 1px 4px; }
 #board .dots { justify-content: center; opacity: .5; line-height: .8; }
 #task:has(#replay.hidden) { padding-left: 12px; }
+
+/* ---------- хост: стартовый экран, подписи катсцены, крупные надписи ---------- */
+#splash { position: fixed; z-index: 7; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; background: radial-gradient(circle at 50% 40%, #fbeccb, #e8cf9a); }
+#splash h1 { font-size: 72px; font-weight: 900; margin: 0; }
+.big-play { font-size: 64px !important; width: 170px; height: 170px; border-radius: 50% !important; padding: 0 !important; }
+.hbtn.small { font-size: 22px; padding: 6px 16px; }
+#skipTutBtn { position: fixed; bottom: 24px; left: 24px; }
+#tutUI { position: fixed; z-index: 6; inset: 0; pointer-events: none; }
+#caption { position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); width: min(92vw, 1200px); text-align: center; background: rgba(255,250,238,.95); border-radius: 26px; padding: 14px 28px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.2); transition: opacity .28s; }
+#caption.fade { opacity: 0; }
+#capAr { font-size: clamp(26px, 3.6vw, 52px); font-weight: 900; line-height: 1.35; }
+#capEn { direction: ltr; font-size: clamp(16px, 1.7vw, 26px); color: #6b5433; margin-top: 4px; }
+#capAr:empty, #capEn:empty { display: none; }
+#tutSkip { position: absolute; bottom: 24px; left: 24px; pointer-events: auto; }
+#lobby.slide-in { animation: slideIn .8s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes slideIn { from { transform: translateX(100vw); } to { transform: translateX(0); } }
+#big { position: fixed; z-index: 8; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; background: rgba(43,29,14,.25); }
+#bigText { font-size: clamp(80px, 16vw, 220px); font-weight: 900; color: #fff; -webkit-text-stroke: 4px #2b1d0e; paint-order: stroke fill; text-shadow: 0 10px 30px rgba(0,0,0,.35); }
+#bigText.pop { animation: bigPop .55s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes bigPop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+body.player #bigText { font-size: clamp(64px, 26vw, 160px); }
+#spaceHint { position: absolute; right: 28px; bottom: 28px; background: #2b1d0e; color: #fff; font-size: 22px; font-weight: 700; padding: 8px 18px; border-radius: 14px; direction: ltr; animation: hintPulse 1.2s ease-in-out infinite; }
+@keyframes hintPulse { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }

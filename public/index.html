@@ -32,7 +32,8 @@
 </div>
 
 <!-- катсцена -->
-<div id="intro" class="hidden"><div class="bubble"><b id="introName"></b><p id="introText"></p></div></div>
+<!-- крупная надпись по центру: ٣ ٢ ١ يلّا! и «انتهى الوقت!» -->
+<div id="big" class="hidden"><span id="bigText"></span></div>
 
 <!-- игровой интерфейс -->
 <div id="hud" class="hidden">
@@ -71,7 +72,7 @@ const ITEMS = Object.fromEntries(CFG.items.map(i => [i.id, i]));
 $('tTitle').textContent = T.joinTitle; $('name').placeholder = T.namePlaceholder; $('joinBtn').textContent = T.joinButton;
 $('lHair').textContent = T.hair; $('lHairColor').textContent = T.hairColor; $('lTop').textContent = T.top; $('lTopColor').textContent = T.topColor;
 $('lPants').textContent = T.pants; $('lShoes').textContent = T.shoes; $('lSkin').textContent = T.skin;
-$('waitMsg').textContent = T.waiting; $('rTitle').textContent = T.results; $('introName').textContent = T.teacherName;
+$('waitMsg').textContent = T.waiting; $('rTitle').textContent = T.results; 
 
 // ---------- внешний вид ----------
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -161,11 +162,11 @@ function onMsg(m) {
     joined = true; myId = m.id; mode = 'wait';
     $('waitMsg').classList.remove('hidden'); $('joinBtn').classList.add('hidden'); $('name').disabled = true;
     makeMe(); setTimeout(resize, 30);
-    if (m.state === 'intro') startIntro();
+    if (m.state === 'countdown') startCountdown(2000);
   }
   if (m.t === 'full') showMsg(T.full);
   if (m.t === 'kicked') { net.close(); showMsg(T.bye); }
-  if (m.t === 'intro' && joined) startIntro();
+  if (m.t === 'countdown' && joined) startCountdown(m.ms);
   if (m.t === 'start' && joined) { clockSkew = m.now - Date.now(); endsAt = m.endsAt; startPlay(); }
   if (m.t === 'task') { task = m.task; score = m.score; updateHud(); sayTask(); }
   if (m.t === 'progress') { task = m.task; updateHud(); }
@@ -177,7 +178,7 @@ function onMsg(m) {
   if (m.t === 'hit') proj.hit(m.id);
   if (m.t === 'stun') { stunUntil = performance.now() + m.ms; input.x = 0; input.y = 0; }
   if (m.t === 'results') showResults(m.ranking);
-  if (m.t === 'reset') { mode = 'wait'; task = null; carry = null; carryCount = 0; score = 0; if (me) setCarry(me, null, 0);
+  if (m.t === 'reset') { bigTimers.forEach(clearTimeout); $('big').classList.add('hidden'); mode = 'wait'; task = null; carry = null; carryCount = 0; score = 0; if (me) setCarry(me, null, 0);
     $('results').classList.add('hidden'); $('hud').classList.add('hidden'); $('setup').classList.remove('hidden'); resize(); }
 }
 
@@ -219,22 +220,32 @@ function syncOthers(list) {
   for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.ch); others.delete(id); }
 }
 
-// ---------- катсцена ----------
-let introTimer = null;
-function startIntro() {
-  mode = 'intro'; $('setup').classList.add('hidden'); $('intro').classList.remove('hidden'); resize();
-  let i = 0;
-  const next = () => { if (mode !== 'intro') return; if (i >= T.intro.length) return; $('introText').textContent = lineText(T.intro[i++]); introTimer = setTimeout(next, T.introSecondsPerLine * 1000); };
-  next();
+// ---------- отсчёт ٣ ٢ ١ يلّا! ----------
+let bigTimers = [];
+function showBig(seq, stepMs, done) {
+  bigTimers.forEach(clearTimeout); bigTimers = [];
+  $('big').classList.remove('hidden');
+  seq.forEach((txt, i) => bigTimers.push(setTimeout(() => {
+    const el = $('bigText'); el.textContent = txt; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }, i * stepMs)));
+  bigTimers.push(setTimeout(() => { $('big').classList.add('hidden'); done && done(); }, seq.length * stepMs));
+}
+function startCountdown(ms) {
+  mode = 'countdown';
+  $('setup').classList.add('hidden'); $('results').classList.add('hidden'); $('hud').classList.add('hidden');
+  pos.x = (Math.random() - 0.5) * 3; pos.z = CFG.map.centerRadius * 0.7;
+  resize();
+  const seq = T.countdown || ['٣', '٢', '١', 'يلّا!'];
+  showBig(seq, ms / seq.length);
 }
 
 // ---------- игра ----------
 function startPlay() {
-  clearTimeout(introTimer);
+  const wasCountdown = mode === 'countdown';
   mode = 'play';
-  $('setup').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.add('hidden'); $('hud').classList.remove('hidden');
-  pos.x = (Math.random() - 0.5) * 3; pos.z = CFG.map.centerRadius * 0.7;
-  if (CFG.music && CFG.music.onPhones) musicPlay();
+  $('setup').classList.add('hidden'); $('results').classList.add('hidden'); $('hud').classList.remove('hidden');
+  if (!wasCountdown) { pos.x = (Math.random() - 0.5) * 3; pos.z = CFG.map.centerRadius * 0.7; }
+  if (CFG.music && CFG.music.onPhones) musicPlay(CFG.music.game);
   resize(); updateHud();
 }
 function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); $('replay').classList.toggle('hidden', !hasVoice(it.audio)); }
@@ -269,8 +280,7 @@ function showResults(ranking) {
   mode = 'results'; stunUntil = 0; musicStop(); $('throwBtn').classList.add('hidden');
   $('hud').classList.add('hidden');
   // сначала облачко Мохаммеда «انتهى الوقت!», потом результаты
-  $('introText').textContent = lineText(T.timeUp); $('intro').classList.remove('hidden');
-  setTimeout(() => { if (mode !== 'results') return; $('intro').classList.add('hidden'); $('results').classList.remove('hidden'); }, (T.timeUpSeconds || 3) * 1000);
+  showBig([T.timeUp || 'انتهى الوقت!'], (T.timeUpSeconds || 3) * 1000, () => { if (mode === 'results') $('results').classList.remove('hidden'); });
   const idx = ranking.findIndex(r => r.id === myId);
   const medals = ['🥇', '🥈', '🥉'];
   $('rPlace').innerHTML = idx >= 0 ? `${T.yourPlace}: <b>${medals[idx] || ''} ${ar(idx + 1)}</b><br><span>⭐ ${ar(ranking[idx].score)}</span>` : '';

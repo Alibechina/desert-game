@@ -14,7 +14,24 @@
 <body class="host">
 <canvas id="c"></canvas>
 
-<div id="lobby">
+<!-- стартовый экран: кнопка запускает обучающую катсцену -->
+<div id="splash">
+  <h1 id="sTitle"></h1>
+  <button id="playBtn" class="hbtn big-play">▶</button>
+  <button id="skipTutBtn" class="hbtn gray small">⏭</button>
+</div>
+
+<!-- подписи катсцены -->
+<div id="tutUI" class="hidden">
+  <div id="caption"><div id="capAr"></div><div id="capEn"></div></div>
+  <button id="tutSkip" class="hbtn gray small">⏭</button>
+  <div id="spaceHint" class="hidden">␣ Space</div>
+</div>
+
+<!-- крупная надпись по центру: ٣ ٢ ١ يلّا! и «انتهى الوقت!» -->
+<div id="big" class="hidden"><span id="bigText"></span></div>
+
+<div id="lobby" class="hidden">
   <div class="card" id="qrCard">
     <img id="qr" alt="QR">
     <div id="url"></div>
@@ -36,11 +53,6 @@
   <button id="stopBtn" class="hbtn red"></button>
 </div>
 
-<div id="hIntro" class="hidden">
-  <div class="bubble"><b id="hIntroName"></b><p id="hIntroText"></p></div>
-  <button id="skipBtn" class="hbtn gray"></button>
-</div>
-
 <div id="podium" class="hidden">
   <h1 id="pTitle"></h1>
   <div id="podiumBtns"><button id="againBtn" class="hbtn"></button></div>
@@ -54,7 +66,8 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles, musicUnlock, musicPlay, musicStop, lineText, lineAudio } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, connect, makeProjectiles, musicPlay, musicStop, sfx } from './game.js';
+import { createTutorial } from './tutorial.js';
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
 
@@ -62,32 +75,30 @@ const joinUrl = location.origin + '/';
 $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=10&data=' + encodeURIComponent(joinUrl);
 $('url').textContent = joinUrl.replace(/^https?:\/\//, '');
 $('scan').textContent = T.scanToJoin;
-$('hTitle').textContent = T.title; $('startBtn').textContent = T.start; $('stopBtn').textContent = T.stop;
-$('skipBtn').textContent = T.skip; $('hIntroName').textContent = T.teacherName; $('pTitle').textContent = T.results; $('againBtn').textContent = T.again;
+$('hTitle').textContent = T.title; $('sTitle').textContent = T.title; $('startBtn').textContent = T.start; $('stopBtn').textContent = T.stop;
+$('pTitle').textContent = T.results; $('againBtn').textContent = T.again;
 
 await loadFonts();
 const renderer = makeRenderer($('c'), true);
 const scene = new THREE.Scene(); addLights(scene);
 const { teacher } = buildWorld(scene);
 const proj = makeProjectiles(scene);
+const tut = createTutorial(renderer);
 
 // ---------- выбор длительности ----------
 const choices = CFG.durationChoices && CFG.durationChoices.length ? CFG.durationChoices : [1, 2, 3];
 let durIdx = choices.indexOf(Math.round(CFG.gameSeconds / 60)); if (durIdx < 0) durIdx = 0;
 try { const s = +localStorage.getItem('durIdx'); if (localStorage.getItem('durIdx') !== null && s >= 0 && s < choices.length) durIdx = s; } catch (e) {}
-function minutesText(n) { return ar(n) + ':٠٠'; }
-function showDur() { $('durVal').textContent = minutesText(choices[durIdx]); try { localStorage.setItem('durIdx', durIdx); } catch (e) {} }
+function showDur() { $('durVal').textContent = ar(choices[durIdx]) + ':٠٠'; try { localStorage.setItem('durIdx', durIdx); } catch (e) {} }
 $('durLabel').textContent = T.duration;
 $('durMinus').onclick = () => { durIdx = (durIdx - 1 + choices.length) % choices.length; showDur(); };
 $('durPlus').onclick = () => { durIdx = (durIdx + 1) % choices.length; showDur(); };
 showDur();
-const startMsg = () => ({ t: 'start', seconds: choices[durIdx] * 60 });
 const cam = makeIsoCamera(2 * (CFG.map.centerRadius + CFG.map.leafLength + 3) * 0.74);
-const resize = () => resizeCamera(cam, renderer); window.addEventListener('resize', resize); resize();
+const resize = () => { resizeCamera(cam, renderer); tut.resize(); }; window.addEventListener('resize', resize); resize();
 placeCamera(cam, new THREE.Vector3(0, 0, 0));
 
-
-let state = 'lobby', endsAt = 0, skew = 0;
+let state = 'splash', endsAt = 0, skew = 0;   // splash | tutorial | lobby | countdown | playing | results
 const chars = new Map();
 
 const net = connect(onMsg, (api) => api.send({ t: 'host' }));
@@ -103,14 +114,13 @@ function onMsg(m) {
       s.title = '✖'; s.onclick = () => { if (confirm('✖ ' + p.name + '?')) net.send({ t: 'kick', id: p.id }); };
       $('plist').appendChild(s);
     }
-    if (m.state === 'lobby' && state !== 'lobby') showLobby();
   }
-  if (m.t === 'intro') { /* показываем у себя */ }
+  if (m.t === 'countdown') showCountdown(m.ms);
   if (m.t === 'start') { skew = m.now - Date.now(); endsAt = m.endsAt; showPlay(); }
   if (m.t === 'state') { syncChars(m.players); if (state === 'playing') board(m.players); }
   if (m.t === 'results') showPodium(m.ranking);
   if (m.t === 'throw') proj.spawn(m);
-  if (m.t === 'hit') proj.hit(m.id);
+  if (m.t === 'hit') { proj.hit(m.id); if (m.target && CFG.sfx && CFG.sfx.hitInGame) sfx(CFG.sfx.hit); }
   if (m.t === 'reset') showLobby();
 }
 
@@ -122,7 +132,7 @@ function syncChars(list) {
     if (!o || o.key !== key) {
       if (o) scene.remove(o.ch);
       const ch = makeCharacter(p.look); scene.add(ch);
-      const label = textSprite(p.name, { fontSize: 44, scale: 0.75, bg: 'rgba(255,255,255,0.85)' }); label.position.y = 3.4; ch.add(label);
+      const label = textSprite(p.name, { fontSize: 44, scale: 0.75, bg: 'rgba(255,255,255,0.85)' }); label.position.y = 3.5; ch.add(label);
       ch.position.set(p.x, 0, p.z);
       o = { ch, key }; chars.set(p.id, o);
     }
@@ -133,63 +143,65 @@ function syncChars(list) {
 }
 function board(players) {
   const top = [...players].sort((a, b) => b.score - a.score).slice(0, 5);
-  $('hBoard').innerHTML = top.map((p, i) => `<div><span>${['🥇','🥈','🥉'][i] || ar(i + 1)} ${esc(p.name)}</span><b>${ar(p.score)}</b></div>`).join('');
+  $('hBoard').innerHTML = top.map((p, i) => `<div><span>${ar(i + 1)}. ${esc(p.name)}</span><b>${ar(p.score)}</b></div>`).join('');
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const hideAll = () => ['splash', 'tutUI', 'lobby', 'playBar', 'podium', 'big'].forEach(id => $(id).classList.add('hidden'));
 
-function showLobby() {
-  state = 'lobby'; musicStop();
-  $('lobby').classList.remove('hidden'); $('playBar').classList.add('hidden'); $('podium').classList.add('hidden'); $('hIntro').classList.add('hidden');
+// ---------- старт: обучающая катсцена ----------
+function setCaption(arText, enText) {
+  const c = $('caption'); c.classList.add('fade');
+  setTimeout(() => { $('capAr').textContent = arText || ''; $('capEn').textContent = enText || ''; c.classList.remove('fade'); }, 280);
 }
-
-// ---------- катсцена ----------
-let introTimer = null, lastLine = null;
-// ждём конца записи (или N секунд без записи), потом вызываем done
-function afterLine(audio, seconds, done) {
-  let fired = false; const go = () => { if (fired) return; fired = true; clearTimeout(introTimer); done(); };
-  if (audio) {
-    audio.onended = () => setTimeout(go, 500);
-    introTimer = setTimeout(go, 12000); // запасной вариант, если запись не загрузилась
-    audio.onerror = () => { clearTimeout(introTimer); introTimer = setTimeout(go, seconds * 1000); };
-  } else introTimer = setTimeout(go, seconds * 1000);
-}
-$('startBtn').onclick = () => {
-  unlockAudio(); musicUnlock();
-  state = 'intro';
-  $('lobby').classList.add('hidden'); $('hIntro').classList.remove('hidden');
-  net.send({ t: 'intro' });
-  let i = 0;
-  const next = () => {
-    if (state !== 'intro') return;
-    if (i >= T.intro.length) { net.send(startMsg()); return; }
-    const line = T.intro[i++]; $('hIntroText').textContent = lineText(line);
-    lastLine = say(lineText(line), lineAudio(line));
-    afterLine(lastLine, T.introSecondsPerLine, () => { introTimer = setTimeout(next, 0); });
-  };
-  next();
+$('playBtn').onclick = async () => {
+  musicPlay(CFG.music.lobby);           // музыка катсцены/лобби (нажатие разрешает звук в браузере)
+  hideAll(); $('tutUI').classList.remove('hidden'); state = 'tutorial';
+  if (document.activeElement) document.activeElement.blur();
+  await tut.run(setCaption, (on) => $('spaceHint').classList.toggle('hidden', !on));
+  if (state === 'tutorial') showLobby(true);
 };
-$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} stopLineAudio(); net.send(startMsg()); };
-function stopLineAudio() { if (lastLine) try { lastLine.pause(); } catch (e) {} }
+$('tutSkip').onclick = () => { tut.skip(); };
+// следующая сцена — пробел (а также → , PageDown, Enter — подходят для кликера презентаций)
+window.addEventListener('keydown', (e) => {
+  if (state !== 'tutorial') return;
+  if (['Space', 'ArrowRight', 'PageDown', 'Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); tut.advance(); }
+});
+$('skipTutBtn').onclick = () => { musicPlay(CFG.music.lobby); showLobby(true); };
+
+function showLobby(slide) {
+  state = 'lobby'; hideAll();
+  $('lobby').classList.remove('hidden');
+  if (slide) { $('lobby').classList.remove('slide-in'); void $('lobby').offsetWidth; $('lobby').classList.add('slide-in'); }
+  musicPlay(CFG.music.lobby);
+}
+$('startBtn').onclick = () => net.send({ t: 'start', seconds: choices[durIdx] * 60 });
 $('stopBtn').onclick = () => net.send({ t: 'stop' });
 $('againBtn').onclick = () => net.send({ t: 'reset' });
 
+// ---------- крупная надпись по центру ----------
+let bigTimers = [];
+function showBig(seq, stepMs, done) {
+  bigTimers.forEach(clearTimeout); bigTimers = [];
+  $('big').classList.remove('hidden');
+  seq.forEach((txt, i) => bigTimers.push(setTimeout(() => {
+    const el = $('bigText'); el.textContent = txt; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }, i * stepMs)));
+  bigTimers.push(setTimeout(() => { $('big').classList.add('hidden'); done && done(); }, seq.length * stepMs));
+}
+function showCountdown(ms) {
+  state = 'countdown'; hideAll(); musicStop();
+  const seq = T.countdown || ['٣', '٢', '١', 'يلّا!'];
+  showBig(seq, ms / seq.length);
+}
 function showPlay() {
-  clearTimeout(introTimer); state = 'playing'; musicPlay();
-  $('lobby').classList.add('hidden'); $('hIntro').classList.add('hidden'); $('podium').classList.add('hidden'); $('playBar').classList.remove('hidden');
+  state = 'playing'; hideAll(); $('playBar').classList.remove('hidden');
+  musicPlay(CFG.music.game);
 }
 
-// ---------- пьедестал как в Kahoot ----------
+// ---------- конец: «انتهى الوقت!», потом пьедестал как в Kahoot ----------
 function showPodium(r) {
-  state = 'results'; musicStop();
-  $('playBar').classList.add('hidden');
-  // сначала Мохаммед говорит «انتهى الوقت!», потом пьедестал
-  $('skipBtn').classList.add('hidden'); $('hIntroText').textContent = lineText(T.timeUp); $('hIntro').classList.remove('hidden');
-  afterLine(say(lineText(T.timeUp), lineAudio(T.timeUp)), T.timeUpSeconds || 3, () => {
-    $('skipBtn').classList.remove('hidden');
-    if (state !== 'results') return;
-    $('hIntro').classList.add('hidden');
-    revealPodium(r);
-  });
+  state = 'results'; hideAll(); musicStop();
+  showBig([T.timeUp || 'انتهى الوقت!'], (T.timeUpSeconds || 3) * 1000, () => { if (state === 'results') revealPodium(r); });
 }
 function revealPodium(r) {
   $('podium').classList.remove('hidden');
@@ -204,7 +216,6 @@ function revealPodium(r) {
   $('restList').innerHTML = r.slice(3, 15).map((p, i) => `<div>${ar(i + 4)}. ${esc(p.name)} — ${ar(p.score)}</div>`).join('');
   const reveal = (cls, delay) => setTimeout(() => { const el = document.querySelector('.' + cls); el.querySelector('.block').style.height = steps[cls][1] + 'px'; el.classList.add('show'); }, delay);
   reveal('p3', 400); reveal('p2', 1800); reveal('p1', 3400);
-  setTimeout(() => say(lineText(T.winner), lineAudio(T.winner)), 3600);
 }
 
 // ---------- цикл ----------
@@ -212,6 +223,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === 'tutorial') { tut.update(dt); tut.render(); return; }
   const k = Math.min(1, dt * 12);
   for (const o of chars.values()) {
     o.ch.position.x += (o.tx - o.ch.position.x) * k; o.ch.position.z += (o.tz - o.ch.position.z) * k;
@@ -219,7 +231,7 @@ function frame(now) {
     animateCharacter(o.ch, o.moving, dt, o.stunned);
   }
   proj.update(dt);
-  animateCharacter(teacher, state === 'intro', dt * (state === 'intro' ? 0.3 : 1));
+  animateCharacter(teacher, false, dt);
   if (state === 'playing') {
     const left = Math.max(0, Math.ceil((endsAt - (Date.now() + skew)) / 1000));
     const txt = '⏱ ' + ar(Math.floor(left / 60)) + ':' + ar(String(left % 60).padStart(2, '0'));

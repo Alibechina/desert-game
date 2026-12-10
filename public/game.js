@@ -279,7 +279,7 @@ function leafGeometry(length, width) {
   g.rotateX(-Math.PI / 2);
   return g;
 }
-function arrowGeometry() {
+export function arrowGeometry() {
   const s = new THREE.Shape();
   s.moveTo(0, -0.35); s.lineTo(1.2, -0.35); s.lineTo(1.2, -0.8); s.lineTo(2.2, 0); s.lineTo(1.2, 0.8); s.lineTo(1.2, 0.35); s.lineTo(0, 0.35); s.lineTo(0, -0.35);
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g;
@@ -366,78 +366,118 @@ export function buildWorld(scene) {
   return { world, piles, teacher };
 }
 
+// Скруглённый «кубик» (суперэллипсоид): голова и тело в стиле funko pop, мало полигонов, гладкий свет
+const blobCache = new Map();
+function blob(w, h, d, e = 0.45) {
+  const key = [w, h, d, e].join(',');
+  if (blobCache.has(key)) return blobCache.get(key);
+  const g = new THREE.SphereGeometry(1, 18, 12);
+  const p = g.attributes.position;
+  const f = (v) => Math.sign(v) * Math.pow(Math.abs(v), e);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, f(p.getX(i)) * w / 2, f(p.getY(i)) * h / 2, f(p.getZ(i)) * d / 2);
+  g.computeVertexNormals();
+  blobCache.set(key, g);
+  return g;
+}
+const FG = {
+  rect: (() => { const g = new THREE.TorusGeometry(1, 0.14, 4, 4); g.rotateZ(Math.PI / 4); return g; })(),
+  brow: new THREE.TorusGeometry(1, 0.3, 4, 8, Math.PI * 0.6),
+  happy: new THREE.TorusGeometry(1, 0.32, 4, 10, Math.PI),
+};
+
 // ---------- персонаж в стиле funko pop ----------
 export function makeCharacter(look) {
   const L = Object.assign({ skin: '#e0ac83', hair: 0, hairColor: '#222', top: 0, topColor: '#3498db', pants: '#34495e', shoes: '#111' }, look || {});
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
   const add = (geo, col, p, s, r, parent = body) => { const m = new THREE.Mesh(geo, mat(col)); m.position.set(...p); m.scale.set(...s); if (r) m.rotation.set(...r); parent.add(m); return m; };
+  const one = [1, 1, 1];
 
   // ноги и обувь
-  const legL = new THREE.Group(); legL.position.set(-0.14, 0.42, 0); body.add(legL);
-  const legR = new THREE.Group(); legR.position.set(0.14, 0.42, 0); body.add(legR);
+  const legL = new THREE.Group(); legL.position.set(-0.15, 0.42, 0); body.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.15, 0.42, 0); body.add(legR);
   for (const leg of [legL, legR]) {
-    add(G.cyl, L.pants, [0, -0.17, 0], [0.12, 0.34, 0.12], null, leg);
-    add(G.box, L.shoes, [0, -0.36, 0.04], [0.2, 0.1, 0.3], null, leg);
+    add(G.cyl, L.pants, [0, -0.15, 0], [0.13, 0.32, 0.13], null, leg);
+    add(blob(0.25, 0.14, 0.34), L.shoes, [0, -0.33, 0.04], one, null, leg);
   }
   // туловище
-  if (L.robe) add(G.cone, L.topColor, [0, 0.55, 0], [0.38, 0.75, 0.32]);
-  else add(G.cyl, L.topColor, [0, 0.72, 0], [0.3, 0.55, 0.24]);
+  add(blob(0.64, 0.22, 0.44), L.pants, [0, 0.47, 0], one);
+  add(blob(0.68, 0.6, 0.46), L.topColor, [0, 0.74, 0], one);
+  add(G.cyl, L.skin, [0, 1.07, 0], [0.12, 0.14, 0.12]); // шея
   if (L.collar) { // воротник рубашки и пуговицы
-    add(G.box, shade(L.topColor, 1.08), [-0.1, 1.0, 0.17], [0.2, 0.08, 0.12], [0.3, 0, -0.5]);
-    add(G.box, shade(L.topColor, 1.08), [0.1, 1.0, 0.17], [0.2, 0.08, 0.12], [0.3, 0, 0.5]);
-    add(G.box, shade(L.topColor, 0.8), [0, 0.72, 0.245], [0.025, 0.45, 0.01]);
+    add(G.box, shade(L.topColor, 1.1), [-0.1, 1.0, 0.19], [0.2, 0.07, 0.12], [0.35, 0, -0.5]);
+    add(G.box, shade(L.topColor, 1.1), [0.1, 1.0, 0.19], [0.2, 0.07, 0.12], [0.35, 0, 0.5]);
+    add(G.box, shade(L.topColor, 0.78), [0, 0.74, 0.232], [0.025, 0.42, 0.01]);
   }
   if (L.top === 2) { // худи: капюшон и карман
-    add(G.torus, shade(L.topColor, 0.85), [0, 1.0, -0.12], [0.3, 0.3, 0.45], [1.3, 0, 0]);
-    add(G.box, shade(L.topColor, 0.85), [0, 0.6, 0.22], [0.32, 0.15, 0.04]);
+    add(G.torus, shade(L.topColor, 0.85), [0, 1.02, -0.14], [0.3, 0.3, 0.45], [1.3, 0, 0]);
+    add(G.box, shade(L.topColor, 0.85), [0, 0.62, 0.225], [0.34, 0.15, 0.03]);
   }
   // руки
-  const armL = new THREE.Group(); armL.position.set(-0.38, 0.95, 0); body.add(armL);
-  const armR = new THREE.Group(); armR.position.set(0.38, 0.95, 0); body.add(armR);
+  const armL = new THREE.Group(); armL.position.set(-0.42, 0.96, 0); body.add(armL);
+  const armR = new THREE.Group(); armR.position.set(0.42, 0.96, 0); body.add(armR);
   for (const arm of [armL, armR]) {
-    const sleeve = L.top === 0 ? L.topColor : L.topColor;
-    if (L.top === 0) { add(G.cyl, sleeve, [0, -0.08, 0], [0.1, 0.18, 0.1], null, arm); add(G.cyl, L.skin, [0, -0.27, 0], [0.08, 0.24, 0.08], null, arm); }
-    else add(G.cyl, sleeve, [0, -0.18, 0], [0.095, 0.42, 0.095], null, arm);
-    add(G.sphere, L.skin, [0, -0.42, 0], [0.09, 0.09, 0.09], null, arm);
+    if (L.top === 0) { add(G.cyl, L.topColor, [0, -0.08, 0], [0.11, 0.18, 0.11], null, arm); add(G.cyl, L.skin, [0, -0.27, 0], [0.085, 0.24, 0.085], null, arm); }
+    else add(G.cyl, L.topColor, [0, -0.18, 0], [0.1, 0.42, 0.1], null, arm);
+    add(G.sphere, L.skin, [0, -0.42, 0], [0.095, 0.095, 0.095], null, arm);
   }
-  // большая голова
-  const head = new THREE.Group(); head.position.set(0, 1.55, 0); body.add(head);
-  add(G.sphere, L.skin, [0, 0, 0], [0.55, 0.5, 0.5], null, head);
-  add(G.sphere, '#111', [-0.2, -0.02, 0.45], [0.075, 0.09, 0.04], null, head);
-  add(G.sphere, '#111', [0.2, -0.02, 0.45], [0.075, 0.09, 0.04], null, head);
+  // большая голова: скруглённый куб
+  const head = new THREE.Group(); head.position.set(0, 1.64, 0); body.add(head);
+  add(blob(1.16, 1.0, 1.0), L.skin, [0, 0, 0], one, null, head);
+  // глаза 🙂: круглые, небольшие, с бликом
+  const eyes = new THREE.Group(); head.add(eyes);
+  for (const x of [-0.24, 0.24]) {
+    add(G.sphere, '#151515', [x, -0.02, 0.49], [0.085, 0.095, 0.04], null, eyes);
+    add(G.sphere, '#ffffff', [x + 0.03, 0.02, 0.525], [0.022, 0.022, 0.01], null, eyes);
+  }
+  // глаза-улыбки 😊 (для катсцены)
+  const happy = new THREE.Group(); happy.visible = false; head.add(happy);
+  for (const x of [-0.24, 0.24]) add(FG.happy, '#151515', [x, -0.06, 0.5], [0.085, 0.085, 0.085], null, happy);
+  // добрые брови ☺️ (внутренние концы чуть выше)
+  const browCol = L.hair === 3 ? '#3a2618' : shade(L.hairColor, 0.85);
+  add(FG.brow, browCol, [-0.24, 0.05, 0.495], [0.12, 0.12, 0.1], [0, 0, Math.PI * 0.2 + 0.22], head);
+  add(FG.brow, browCol, [0.24, 0.05, 0.495], [0.12, 0.12, 0.1], [0, 0, Math.PI * 0.2 - 0.22], head);
+  // маленький нос
+  add(G.sphere, shade(L.skin, 0.9), [0, -0.15, 0.5], [0.07, 0.055, 0.05], null, head);
   if (L.glasses) { // прямоугольные очки в тёмной оправе
-    add(G.square, '#1a1a1a', [-0.21, -0.02, 0.5], [0.17, 0.12, 0.12], [0, 0, Math.PI / 4], head);
-    add(G.square, '#1a1a1a', [0.21, -0.02, 0.5], [0.17, 0.12, 0.12], [0, 0, Math.PI / 4], head);
-    add(G.box, '#1a1a1a', [0, 0.0, 0.52], [0.12, 0.03, 0.03], null, head);
+    add(FG.rect, '#1a1a1a', [-0.24, -0.02, 0.53], [0.17, 0.13, 0.1], null, head);
+    add(FG.rect, '#1a1a1a', [0.24, -0.02, 0.53], [0.17, 0.13, 0.1], null, head);
+    add(G.box, '#1a1a1a', [0, 0.0, 0.535], [0.14, 0.03, 0.03], null, head);
   }
-  if (L.smile) add(G.smile, '#7a3b2e', [0, -0.24, 0.47], [0.11, 0.07, 0.07], [0, 0, Math.PI], head);
+  // причёски: 0 короткие, 1 длинные, 2 пучок, 3 лысый, 4 кудрявые
   const hc = L.hairColor;
   if (L.hair !== 3) {
-    add(G.sphere, hc, [0, 0.12, -0.04], [0.57, 0.42, 0.52], null, head);
-    if (L.hair === 1) add(G.box, hc, [0, -0.2, -0.25], [1.08, 0.75, 0.45], null, head);
-    if (L.hair === 2) add(G.sphere, hc, [0, 0.55, -0.1], [0.2, 0.18, 0.2], null, head);
-    if (L.hair === 4) { // кудрявые, объёмные сверху
-      for (const [x, y, z, r] of [[-0.28, 0.42, 0.18, 0.2], [0, 0.48, 0.22, 0.22], [0.28, 0.42, 0.18, 0.2], [-0.15, 0.52, -0.08, 0.22], [0.17, 0.52, -0.08, 0.22], [-0.4, 0.3, -0.1, 0.18], [0.4, 0.3, -0.1, 0.18]])
-        add(G.sphere, hc, [x, y, z], [r, r * 0.85, r], null, head);
+    add(blob(1.22, 0.36, 1.08), hc, [0, 0.42, -0.03], one, null, head);
+    add(blob(1.2, 0.72, 0.4), hc, [0, 0.12, -0.33], one, null, head);
+    if (L.hair === 1) {
+      add(blob(1.24, 1.1, 0.42), hc, [0, -0.08, -0.36], one, null, head);
+      add(blob(0.16, 0.85, 0.75), hc, [-0.59, -0.02, -0.06], one, null, head);
+      add(blob(0.16, 0.85, 0.75), hc, [0.59, -0.02, -0.06], one, null, head);
+    }
+    if (L.hair === 2) add(G.sphere, hc, [0, 0.72, -0.14], [0.24, 0.22, 0.24], null, head);
+    if (L.hair === 4) {
+      for (const [x, y, z] of [[-0.36, 0.56, 0.22], [0, 0.6, 0.26], [0.36, 0.56, 0.22], [-0.2, 0.64, -0.05], [0.2, 0.64, -0.05], [-0.48, 0.45, -0.12], [0.48, 0.45, -0.12], [0, 0.6, -0.3]])
+        add(G.sphere, hc, [x, y, z], [0.18, 0.15, 0.18], null, head);
     }
   }
   // тень-пятно (дешевле настоящих теней)
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), mat('#000000', { transparent: true, opacity: 0.18 }));
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 16), mat('#000000', { transparent: true, opacity: 0.18 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.04; g.add(shadow);
 
-  // руки держат предметы над головой
-  const carry = new THREE.Group(); carry.position.set(0, 2.25, 0); g.add(carry);
+  // предметы над головой
+  const carry = new THREE.Group(); carry.position.set(0, 2.5, 0); g.add(carry);
   // звёздочки над головой, когда игрока оглушили
-  const stars = new THREE.Group(); stars.position.set(0, 2.35, 0); stars.visible = false; g.add(stars);
-  for (let i = 0; i < 5; i++) { const st = new THREE.Mesh(G.star, mat('#ffd400')); const a = i / 5 * Math.PI * 2; st.position.set(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55); st.scale.set(0.12, 0.16, 0.05); stars.add(st); }
-  g.userData = { body, legL, legR, armL, armR, head, carry, stars, carryKey: '', phase: 0 };
+  const stars = new THREE.Group(); stars.position.set(0, 2.55, 0); stars.visible = false; g.add(stars);
+  for (let i = 0; i < 5; i++) { const st = new THREE.Mesh(G.star, mat('#ffd400')); const a = i / 5 * Math.PI * 2; st.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); st.scale.set(0.12, 0.16, 0.05); stars.add(st); }
+  g.userData = { body, legL, legR, armL, armR, head, carry, stars, eyes, happy, carryKey: '', phase: 0, wave: false,
+    setFace(f) { eyes.visible = f !== 'happy'; happy.visible = f === 'happy'; } };
   return g;
 }
 
 export function animateCharacter(ch, moving, dt, stunned) {
   const u = ch.userData;
   u.stars.visible = !!stunned;
+  u.armL.rotation.z = -0.12; u.armR.rotation.z = 0.12;
   if (stunned) { // сидит на земле, звёзды кружатся
     u.phase += dt * 4;
     u.legL.rotation.x = -Math.PI / 2; u.legR.rotation.x = -Math.PI / 2;
@@ -450,8 +490,12 @@ export function animateCharacter(ch, moving, dt, stunned) {
   u.phase += dt * (moving ? 12 : 3);
   const sw = moving ? Math.sin(u.phase) * 0.6 : 0;
   u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  if (u.carry.children.length) { u.armL.rotation.x = Math.PI; u.armR.rotation.x = Math.PI; }
+  if (u.carry.children.length) { u.armL.rotation.x = Math.PI; u.armR.rotation.x = Math.PI; u.armL.rotation.z = 0; u.armR.rotation.z = 0; }
   else { u.armL.rotation.x = -sw * 0.8; u.armR.rotation.x = sw * 0.8; }
+  if (u.wave) { // машет рукой, как в Roblox
+    u.armR.rotation.x = 0; u.armR.rotation.z = 2.55 + Math.sin(u.phase * 3.2) * 0.35;
+    u.head.rotation.z = Math.sin(u.phase * 1.6) * 0.05;
+  }
   u.body.position.y = moving ? Math.abs(Math.sin(u.phase)) * 0.12 : Math.sin(u.phase) * 0.02;
 }
 
@@ -491,24 +535,42 @@ export function makeProjectiles(scene) {
   };
 }
 
-// ---------- музыка ----------
-let musicEl = null, fadeT = null;
-function musicAudio() {
-  const M = CFG.music; if (!M || !M.file) return null;
-  if (!musicEl) { musicEl = new Audio(M.file); musicEl.loop = true; musicEl.preload = 'auto'; }
-  return musicEl;
+// ---------- музыка и звуки ----------
+// Если файла нет или он не загрузился — просто тишина, игра работает дальше.
+const tracks = {};
+let curTrack = null;
+function track(file) {
+  if (!file) return null;
+  if (!tracks[file]) {
+    const a = new Audio(); a.preload = 'none'; a.loop = true; a.src = file;
+    a.addEventListener('error', () => { a._bad = true; });
+    tracks[file] = a;
+  }
+  return tracks[file];
 }
-export function musicUnlock() { // вызывать при нажатии кнопки (нужно для iPhone)
-  const a = musicAudio(); if (!a) return;
-  try { a.volume = 0; const p = a.play(); if (p) p.then(() => { a.pause(); a.currentTime = 0; }).catch(() => {}); } catch (e) {}
+export function musicPlay(file, volume) {
+  try {
+    const a = track(file); if (!a || a._bad) return;
+    if (curTrack === a && !a.paused) return;
+    musicStop(true);
+    curTrack = a; clearInterval(a._fade);
+    a.volume = volume != null ? volume : (CFG.music.volume || 0.5);
+    try { a.currentTime = 0; } catch (e) {}
+    const pr = a.play(); if (pr) pr.catch(() => {});
+  } catch (e) {}
 }
-export function musicPlay() {
-  const a = musicAudio(); if (!a) return; clearInterval(fadeT);
-  a.volume = CFG.music.volume; a.currentTime = 0; a.play().catch(() => {});
+export function musicStop(immediate) {
+  const a = curTrack; if (!a) return; curTrack = null;
+  try {
+    clearInterval(a._fade);
+    if (immediate) { a.pause(); return; }
+    a._fade = setInterval(() => { a.volume = Math.max(0, a.volume - 0.05); if (a.volume <= 0.001) { a.pause(); clearInterval(a._fade); } }, 70);
+  } catch (e) {}
 }
-export function musicStop() {
-  const a = musicAudio(); if (!a || a.paused) return; clearInterval(fadeT);
-  fadeT = setInterval(() => { a.volume = Math.max(0, a.volume - 0.04); if (a.volume <= 0) { a.pause(); clearInterval(fadeT); } }, 80);
+export function musicUnlock() {} // оставлено для совместимости
+export function sfx(file, volume = 0.9) {
+  if (!file) return;
+  try { const a = new Audio(file); a.volume = volume; const pr = a.play(); if (pr) pr.catch(() => {}); } catch (e) {}
 }
 
 // ---------- голос ----------
