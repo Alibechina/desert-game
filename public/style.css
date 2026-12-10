@@ -81,3 +81,9 @@ body.host .hostbar > * { pointer-events: auto; }
 #podiumBtns { position: absolute; top: 20px; left: 20px; }
 #hud, #stick { touch-action: none; }
 #joinBtn { position: sticky; bottom: 0; z-index: 2; } .swatches button { width: 26px; height: 26px; }
+#throwBtn { pointer-events: auto; position: fixed; right: 18px; bottom: calc(28px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; border: 0; background: #e74c3c; color: #fff; font-size: 20px; font-weight: 900; line-height: 1.15; box-shadow: 0 5px 0 #922b21; touch-action: none; }
+#throwBtn:active { transform: translateY(4px); box-shadow: 0 1px 0 #922b21; }
+#stunInfo { position: absolute; top: 55%; left: 50%; transform: translateX(-50%); font-size: 42px; font-weight: 900; background: rgba(255,255,255,.85); border-radius: 18px; padding: 4px 18px; }
+#durRow { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; margin: 6px 0 10px; }
+#durRow b { min-width: 130px; text-align: center; font-size: 24px; }
+.arrow { font-size: 22px; width: 46px; height: 46px; border-radius: 12px; border: 2px solid #d9b77a; background: #fff; }

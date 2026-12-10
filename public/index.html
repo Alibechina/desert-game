@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f3dfb4">
@@ -45,6 +46,8 @@
   <div id="carryInfo" class="hidden"></div>
   <div id="toast" class="hidden"></div>
   <div id="stick" class="hidden"><div id="knob"></div></div>
+  <button id="throwBtn" class="hidden"></button>
+  <div id="stunInfo" class="hidden"></div>
 </div>
 
 <!-- результаты -->
@@ -58,7 +61,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, screenToWorld, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles } from './game.js';
 
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
@@ -101,6 +104,9 @@ const renderer = makeRenderer(canvas, false);
 const scene = new THREE.Scene();
 addLights(scene);
 const { teacher } = buildWorld(scene);
+const proj = makeProjectiles(scene);
+$('throwBtn').innerHTML = '🎯<br>' + T.throwBtn;
+let stunUntil = 0;
 const cam = makeIsoCamera(17);
 
 // отдельная маленькая сцена для превью персонажа
@@ -167,6 +173,9 @@ function onMsg(m) {
   if (m.t === 'good') { score = m.score; toast(T.good + '  +' + ar(m.gained), 'good'); updateHud(); }
   if (m.t === 'wrong') { score = m.score; toast(T.wrong, 'bad'); updateHud(); }
   if (m.t === 'state') syncOthers(m.players);
+  if (m.t === 'throw') proj.spawn(m);
+  if (m.t === 'hit') proj.hit(m.id);
+  if (m.t === 'stun') { stunUntil = performance.now() + m.ms; input.x = 0; input.y = 0; }
   if (m.t === 'results') showResults(m.ranking);
   if (m.t === 'reset') { mode = 'wait'; task = null; carry = null; carryCount = 0; score = 0; if (me) setCarry(me, null, 0);
     $('results').classList.add('hidden'); $('hud').classList.add('hidden'); $('setup').classList.remove('hidden'); resize(); }
@@ -192,7 +201,7 @@ function syncOthers(list) {
       o = { ch, label, lookKey: JSON.stringify(p.look), x: p.x, z: p.z };
       ch.position.set(p.x, 0, p.z); others.set(p.id, o);
     }
-    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving;
+    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving; o.stunned = p.stunned;
     setCarry(o.ch, p.carry, p.carryCount);
   }
   for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.ch); others.delete(id); }
@@ -217,6 +226,13 @@ function startPlay() {
 }
 function sayTask() { if (!task) return; const it = ITEMS[task.item]; say(it.say || it.word, it.audio); }
 $('replay').onclick = (e) => { e.stopPropagation(); sayTask(); };
+function doThrow() {
+  if (mode !== 'play' || !carry || performance.now() < stunUntil) return;
+  net.send({ t: 'pos', x: pos.x, z: pos.z, ry: pos.ry, moving: false }); // точное направление перед броском
+  net.send({ t: 'throw' });
+}
+$('throwBtn').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); doThrow(); }, { passive: false });
+$('throwBtn').addEventListener('click', doThrow);
 
 function updateHud() {
   if (!task) return;
@@ -224,6 +240,7 @@ function updateHud() {
   $('taskLine').innerHTML = `${T.bring} <b class="num">${ar(task.need)}</b> × <b>${it.word}</b>`;
   $('taskProg').textContent = ar(task.done) + ' / ' + ar(task.need);
   $('score').textContent = '⭐ ' + ar(score);
+  $('throwBtn').classList.toggle('hidden', !(carry && mode === 'play'));
   if (carry) {
     const c = ITEMS[carry];
     $('carryInfo').innerHTML = `🎒 ${ar(carryCount)} × ${c.word}` + (carry === task.item ? '' : ` — <span class="warn">${T.goBack}</span>`);
@@ -237,7 +254,7 @@ function toast(text, cls) {
 }
 
 function showResults(ranking) {
-  mode = 'results';
+  mode = 'results'; stunUntil = 0; $('throwBtn').classList.add('hidden');
   $('hud').classList.add('hidden'); $('intro').classList.add('hidden'); $('results').classList.remove('hidden');
   const idx = ranking.findIndex(r => r.id === myId);
   const medals = ['🥇', '🥈', '🥉'];
@@ -271,7 +288,7 @@ window.addEventListener('touchmove', (e) => {
 const endTouch = (e) => { for (const t of e.changedTouches) if (t.identifier === touchId) { touchId = null; input.x = 0; input.y = 0; stick.classList.add('hidden'); } };
 window.addEventListener('touchend', endTouch); window.addEventListener('touchcancel', endTouch);
 const keys = {};
-window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') keys[e.code] = true; });
+window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') { keys[e.code] = true; if (e.code === 'Space') doThrow(); } });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
 // ---------- главный цикл ----------
@@ -293,7 +310,11 @@ function frame(now) {
   if (keys.KeyW || keys.ArrowUp) jy = 1; if (keys.KeyS || keys.ArrowDown) jy = -1;
   if (keys.KeyD || keys.ArrowRight) jx = 1; if (keys.KeyA || keys.ArrowLeft) jx = -1;
   const mag = Math.min(1, Math.hypot(jx, jy));
-  const moving = mode === 'play' && mag > 0.15;
+  const stunned = now < stunUntil;
+  const moving = mode === 'play' && mag > 0.15 && !stunned;
+  const si = $('stunInfo');
+  if (stunned) { const txt = '😵 ' + ar(Math.ceil((stunUntil - now) / 1000)); if (si.textContent !== txt) si.textContent = txt; si.classList.remove('hidden'); }
+  else if (!si.classList.contains('hidden')) si.classList.add('hidden');
   if (moving) {
     const w = screenToWorld(jx, jy); const l = Math.hypot(w.x, w.z) || 1;
     pos.x += (w.x / l) * CFG.playerSpeed * mag * dt; pos.z += (w.z / l) * CFG.playerSpeed * mag * dt;
@@ -306,7 +327,7 @@ function frame(now) {
   if (me) {
     me.position.set(pos.x, 0, pos.z);
     let diff = pos.ry - me.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); me.rotation.y += diff * Math.min(1, dt * 14);
-    animateCharacter(me, moving, dt);
+    animateCharacter(me, moving, dt, stunned);
   }
   sendT += dt;
   if (mode === 'play' && sendT > 0.066) {
@@ -319,9 +340,10 @@ function frame(now) {
   for (const o of others.values()) {
     o.ch.position.x += (o.tx - o.ch.position.x) * k; o.ch.position.z += (o.tz - o.ch.position.z) * k;
     let diff = o.ry - o.ch.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); o.ch.rotation.y += diff * k;
-    animateCharacter(o.ch, o.moving, dt);
+    animateCharacter(o.ch, o.moving, dt, o.stunned);
   }
   animateCharacter(teacher, false, dt);
+  proj.update(dt);
 
   // таймер
   if (mode === 'play') {

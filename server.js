@@ -89,17 +89,23 @@ let endsAt = 0;
 let nextId = 1;
 
 function rand(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function newTask(p) {
   const items = CFG.items;
-  let item;
-  do { item = items[rand(0, items.length - 1)]; } while (items.length > 1 && p.task && item.id === p.task.item);
+  // «колода»: каждый игрок сначала получает все категории по одному разу в своём случайном порядке
+  if (!p.deck || !p.deck.length) {
+    p.deck = shuffle(items.map(i => i.id));
+    if (p.deck.length > 1 && p.task && p.deck[p.deck.length - 1] === p.task.item) p.deck.unshift(p.deck.pop());
+  }
+  const id = p.deck.pop();
+  const item = items.find(i => i.id === id) || items[0];
   const [lo, hi] = item.amount || CFG.amount || [1, 4];
   p.task = { item: item.id, need: rand(lo, hi), done: 0 };
   p.taskStarted = Date.now();
   p.carry = null; p.carryCount = 0;
 }
 function publicPlayer(p) {
-  return { id: p.id, name: p.name, look: p.look, x: p.x, z: p.z, ry: p.ry, moving: p.moving, carry: p.carry, carryCount: p.carryCount, score: p.score };
+  return { id: p.id, name: p.name, look: p.look, x: p.x, z: p.z, ry: p.ry, moving: p.moving, carry: p.carry, carryCount: p.carryCount, score: p.score, stunned: Date.now() < (p.stunnedUntil || 0) };
 }
 function lobbyInfo() {
   return { t: 'lobby', state, players: [...players.values()].map(p => ({ id: p.id, name: p.name, look: p.look })), max: CFG.maxPlayers };
@@ -131,7 +137,7 @@ function onMessage(conn, m) {
     if (players.size >= CFG.maxPlayers) return conn.send({ t: 'full' });
     const id = nextId++;
     const name = String(m.name || 'لاعب').slice(0, 14);
-    const p = { id, conn, name, look: m.look || {}, x: (Math.random() - 0.5) * 6, z: CFG.map.centerRadius * 0.7, ry: 0, moving: false, score: 0, tasksDone: 0, task: null, carry: null, carryCount: 0, lastPick: 0 };
+    const p = { id, conn, name, look: m.look || {}, x: (Math.random() - 0.5) * 6, z: CFG.map.centerRadius * 0.7, ry: 0, moving: false, score: 0, tasksDone: 0, task: null, carry: null, carryCount: 0, lastPick: 0, stunnedUntil: 0, lastThrow: 0, deck: [] };
     conn.id = id; conn.role = 'player';
     players.set(id, p);
     conn.send({ t: 'hello', role: 'player', id, state });
@@ -145,22 +151,64 @@ function onMessage(conn, m) {
   }
   if (conn.role === 'host') {
     if (m.t === 'intro' && state === 'lobby') { CFG = loadConfig(); state = 'intro'; broadcast({ t: 'intro' }); }
-    if (m.t === 'start' && (state === 'lobby' || state === 'intro')) startGame();
+    if (m.t === 'start' && (state === 'lobby' || state === 'intro')) startGame(m.seconds);
     if (m.t === 'stop' && state === 'playing') endGame();
     if (m.t === 'reset') { state = 'lobby'; for (const p of players.values()) { p.score = 0; p.tasksDone = 0; p.task = null; p.carry = null; p.carryCount = 0; } broadcast({ t: 'reset' }); broadcast(lobbyInfo()); }
     if (m.t === 'kick') { const p = players.get(m.id); if (p) { p.conn.send({ t: 'kicked' }); players.delete(m.id); broadcast(lobbyInfo()); } }
     return;
   }
+  if (m.t === 'throw' && conn.role === 'player') { const p = players.get(conn.id); if (p) onThrow(p); return; }
   if (m.t === 'pos' && conn.role === 'player') {
     const p = players.get(conn.id); if (!p) return;
     const lim = CFG.map.centerRadius + CFG.map.leafLength + 6;
+    if (Date.now() < p.stunnedUntil) return; // оглушённый стоит на месте
     p.x = Math.max(-lim, Math.min(lim, +m.x || 0)); p.z = Math.max(-lim, Math.min(lim, +m.z || 0));
     p.ry = +m.ry || 0; p.moving = !!m.moving;
     if (state === 'playing') checkPickupDeliver(p);
   }
 }
 
+// ---------- бросок предмета ----------
+const projectiles = [];
+let nextProj = 1;
+function onThrow(p) {
+  const T = CFG.throwing; const now = Date.now();
+  if (state !== 'playing' || !p.carry || p.carryCount <= 0) return;
+  if (now < p.stunnedUntil || now - p.lastThrow < T.cooldownMs) return;
+  p.lastThrow = now;
+  const item = p.carry;
+  p.carryCount--; if (p.carryCount <= 0) { p.carry = null; p.carryCount = 0; }
+  p.conn.send({ t: 'carry', carry: p.carry, carryCount: p.carryCount });
+  const dx = Math.sin(p.ry), dz = Math.cos(p.ry);
+  const pr = { id: nextProj++, from: p.id, item, x: p.x + dx * 0.8, z: p.z + dz * 0.8, dx, dz, dist: 0 };
+  projectiles.push(pr);
+  broadcast({ t: 'throw', id: pr.id, from: p.id, item, x: pr.x, z: pr.z, dx, dz });
+}
+function stepProjectiles(dt) {
+  const T = CFG.throwing; const now = Date.now();
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i]; let done = false;
+    const sub = 3, step = (T.speed * dt) / sub;
+    for (let s = 0; s < sub && !done; s++) {
+      pr.x += pr.dx * step; pr.z += pr.dz * step; pr.dist += step;
+      for (const q of players.values()) {
+        if (q.id === pr.from || now < q.stunnedUntil) continue;
+        if (Math.hypot(q.x - pr.x, q.z - pr.z) < T.hitRadius) {
+          q.stunnedUntil = now + T.stunSeconds * 1000;
+          if (q.carry) { q.carry = null; q.carryCount = 0; q.conn.send({ t: 'carry', carry: null, carryCount: 0 }); }
+          q.conn.send({ t: 'stun', ms: T.stunSeconds * 1000 });
+          broadcast({ t: 'hit', id: pr.id, target: q.id });
+          done = true; break;
+        }
+      }
+      if (pr.dist >= T.range) { broadcast({ t: 'hit', id: pr.id, target: null }); done = true; }
+    }
+    if (done) projectiles.splice(i, 1);
+  }
+}
+
 function checkPickupDeliver(p) {
+  if (Date.now() < p.stunnedUntil) return;
   if (!p.task) return;
   const now = Date.now();
   // подбор: стоим рядом с кучей
@@ -201,11 +249,14 @@ function checkPickupDeliver(p) {
   }
 }
 
-function startGame() {
+function startGame(seconds) {
   CFG = loadConfig();
   state = 'playing';
-  endsAt = Date.now() + CFG.gameSeconds * 1000;
+  const secs = Math.max(30, Math.min(1800, +seconds || CFG.gameSeconds));
+  endsAt = Date.now() + secs * 1000;
+  projectiles.length = 0;
   for (const p of players.values()) {
+    p.deck = []; p.task = null; p.stunnedUntil = 0; p.carry = null; p.carryCount = 0;
     p.score = 0; p.tasksDone = 0; p.x = (Math.random() - 0.5) * 4; p.z = CFG.map.centerRadius * 0.7;
     newTask(p);
   }
@@ -224,6 +275,7 @@ function onClose(conn) {
 
 // рассылка позиций 15 раз в секунду
 setInterval(() => {
+  if (state === 'playing') stepProjectiles(0.066);
   if (state === 'playing' && Date.now() >= endsAt) endGame();
   if (state !== 'playing' && state !== 'lobby') return;
   const list = [...players.values()].map(publicPlayer);

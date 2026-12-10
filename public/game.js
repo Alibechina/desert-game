@@ -102,6 +102,9 @@ const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cone: new THREE.CylinderGeometry(0.45, 1, 1, 14),
   torus: new THREE.TorusGeometry(1, 0.25, 6, 14),
+  square: new THREE.TorusGeometry(1, 0.14, 4, 4),
+  star: new THREE.OctahedronGeometry(1, 0),
+  smile: new THREE.TorusGeometry(1, 0.22, 5, 12, Math.PI),
 };
 // part: [geometry, color, position[x,y,z], scale[x,y,z], rotation[x,y,z]]
 export function itemParts(model, color) {
@@ -289,7 +292,7 @@ export function buildWorld(scene) {
 
   // Мохаммед
   const T = CFG.teacher;
-  const teacher = makeCharacter({ skin: T.skin, hair: T.hairStyle, hairColor: T.hair, top: 1, topColor: T.top, pants: T.pants, shoes: T.shoes, glasses: T.glasses, robe: true });
+  const teacher = makeCharacter({ skin: T.skin, hair: T.hairStyle, hairColor: T.hair, top: 1, topColor: T.top, pants: T.pants, shoes: T.shoes, glasses: T.glasses, smile: T.smile, collar: T.collar });
   teacher.position.set(-2.1, 0.2, -2.1); teacher.rotation.y = Math.PI / 4; teacher.scale.setScalar(1.35);
   world.add(teacher);
   const tName = textSprite(CFG.texts.teacherName, { fontSize: 48, scale: 0.8, bg: 'rgba(255,255,255,0.9)' });
@@ -315,6 +318,11 @@ export function makeCharacter(look) {
   // туловище
   if (L.robe) add(G.cone, L.topColor, [0, 0.55, 0], [0.38, 0.75, 0.32]);
   else add(G.cyl, L.topColor, [0, 0.72, 0], [0.3, 0.55, 0.24]);
+  if (L.collar) { // воротник рубашки и пуговицы
+    add(G.box, shade(L.topColor, 1.08), [-0.1, 1.0, 0.17], [0.2, 0.08, 0.12], [0.3, 0, -0.5]);
+    add(G.box, shade(L.topColor, 1.08), [0.1, 1.0, 0.17], [0.2, 0.08, 0.12], [0.3, 0, 0.5]);
+    add(G.box, shade(L.topColor, 0.8), [0, 0.72, 0.245], [0.025, 0.45, 0.01]);
+  }
   if (L.top === 2) { // худи: капюшон и карман
     add(G.torus, shade(L.topColor, 0.85), [0, 1.0, -0.12], [0.3, 0.3, 0.45], [1.3, 0, 0]);
     add(G.box, shade(L.topColor, 0.85), [0, 0.6, 0.22], [0.32, 0.15, 0.04]);
@@ -333,15 +341,21 @@ export function makeCharacter(look) {
   add(G.sphere, L.skin, [0, 0, 0], [0.55, 0.5, 0.5], null, head);
   add(G.sphere, '#111', [-0.2, -0.02, 0.45], [0.075, 0.09, 0.04], null, head);
   add(G.sphere, '#111', [0.2, -0.02, 0.45], [0.075, 0.09, 0.04], null, head);
-  if (L.glasses) {
-    add(G.torus, '#222', [-0.2, -0.02, 0.48], [0.12, 0.12, 0.12], null, head);
-    add(G.torus, '#222', [0.2, -0.02, 0.48], [0.12, 0.12, 0.12], null, head);
+  if (L.glasses) { // прямоугольные очки в тёмной оправе
+    add(G.square, '#1a1a1a', [-0.21, -0.02, 0.5], [0.17, 0.12, 0.12], [0, 0, Math.PI / 4], head);
+    add(G.square, '#1a1a1a', [0.21, -0.02, 0.5], [0.17, 0.12, 0.12], [0, 0, Math.PI / 4], head);
+    add(G.box, '#1a1a1a', [0, 0.0, 0.52], [0.12, 0.03, 0.03], null, head);
   }
+  if (L.smile) add(G.smile, '#7a3b2e', [0, -0.24, 0.47], [0.11, 0.07, 0.07], [0, 0, Math.PI], head);
   const hc = L.hairColor;
   if (L.hair !== 3) {
     add(G.sphere, hc, [0, 0.12, -0.04], [0.57, 0.42, 0.52], null, head);
     if (L.hair === 1) add(G.box, hc, [0, -0.2, -0.25], [1.08, 0.75, 0.45], null, head);
     if (L.hair === 2) add(G.sphere, hc, [0, 0.55, -0.1], [0.2, 0.18, 0.2], null, head);
+    if (L.hair === 4) { // кудрявые, объёмные сверху
+      for (const [x, y, z, r] of [[-0.28, 0.42, 0.18, 0.2], [0, 0.48, 0.22, 0.22], [0.28, 0.42, 0.18, 0.2], [-0.15, 0.52, -0.08, 0.22], [0.17, 0.52, -0.08, 0.22], [-0.4, 0.3, -0.1, 0.18], [0.4, 0.3, -0.1, 0.18]])
+        add(G.sphere, hc, [x, y, z], [r, r * 0.85, r], null, head);
+    }
   }
   // тень-пятно (дешевле настоящих теней)
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16), mat('#000000', { transparent: true, opacity: 0.18 }));
@@ -349,12 +363,25 @@ export function makeCharacter(look) {
 
   // руки держат предметы над головой
   const carry = new THREE.Group(); carry.position.set(0, 2.25, 0); g.add(carry);
-  g.userData = { body, legL, legR, armL, armR, head, carry, carryKey: '', phase: 0 };
+  // звёздочки над головой, когда игрока оглушили
+  const stars = new THREE.Group(); stars.position.set(0, 2.35, 0); stars.visible = false; g.add(stars);
+  for (let i = 0; i < 5; i++) { const st = new THREE.Mesh(G.star, mat('#ffd400')); const a = i / 5 * Math.PI * 2; st.position.set(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55); st.scale.set(0.12, 0.16, 0.05); stars.add(st); }
+  g.userData = { body, legL, legR, armL, armR, head, carry, stars, carryKey: '', phase: 0 };
   return g;
 }
 
-export function animateCharacter(ch, moving, dt) {
+export function animateCharacter(ch, moving, dt, stunned) {
   const u = ch.userData;
+  u.stars.visible = !!stunned;
+  if (stunned) { // сидит на земле, звёзды кружатся
+    u.phase += dt * 4;
+    u.legL.rotation.x = -Math.PI / 2; u.legR.rotation.x = -Math.PI / 2;
+    u.armL.rotation.x = -0.4; u.armR.rotation.x = -0.4;
+    u.body.position.y = -0.3; u.head.rotation.z = Math.sin(u.phase) * 0.15;
+    u.stars.rotation.y += dt * 4;
+    return;
+  }
+  u.head.rotation.z = 0;
   u.phase += dt * (moving ? 12 : 3);
   const sw = moving ? Math.sin(u.phase) * 0.6 : 0;
   u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
@@ -373,6 +400,30 @@ export function setCarry(ch, carryId, count) {
   if (!carryId || !ITEMS[carryId]) return;
   const n = Math.min(count, 5);
   for (let i = 0; i < n; i++) { const m = itemMesh(ITEMS[carryId]); m.position.y = i * 0.45; m.rotation.y = i * 0.5; u.carry.add(m); }
+}
+
+// ---------- летящие предметы ----------
+export function makeProjectiles(scene) {
+  const list = new Map();
+  ITEMS = ITEMS || itemById();
+  return {
+    spawn(m) {
+      const it = ITEMS[m.item]; if (!it) return;
+      const mesh = itemMesh(it); mesh.scale.setScalar(1.3); scene.add(mesh);
+      list.set(m.id, { mesh, x: m.x, z: m.z, dx: m.dx, dz: m.dz, dist: 0 });
+    },
+    hit(id) { const p = list.get(id); if (p) { scene.remove(p.mesh); list.delete(id); } },
+    update(dt) {
+      const T = CFG.throwing;
+      for (const [id, p] of list) {
+        const st = T.speed * dt; p.x += p.dx * st; p.z += p.dz * st; p.dist += st;
+        const t = Math.min(1, p.dist / T.range);
+        p.mesh.position.set(p.x, 1.3 + Math.sin(t * Math.PI) * 1.2 - t * 0.8, p.z);
+        p.mesh.rotation.x += dt * 10; p.mesh.rotation.y += dt * 6;
+        if (p.dist > T.range + 2) { scene.remove(p.mesh); list.delete(id); }
+      }
+    },
+  };
 }
 
 // ---------- голос ----------

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>رحلة إلى الصحراء — المعلّم</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,6 +24,8 @@
     <h1 id="hTitle"></h1>
     <div id="pcount"></div>
     <div id="plist"></div>
+    <div id="durRow"><span id="durLabel"></span>
+      <button id="durMinus" class="arrow">▶</button><b id="durVal"></b><button id="durPlus" class="arrow">◀</button></div>
     <button id="startBtn" class="hbtn"></button>
   </div>
 </div>
@@ -51,7 +54,7 @@
 
 <script type="module">
 import { THREE, CFG, ar, loadFonts, makeRenderer, makeIsoCamera, resizeCamera, placeCamera, addLights,
-  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect } from './game.js';
+  buildWorld, makeCharacter, animateCharacter, setCarry, textSprite, say, unlockAudio, connect, makeProjectiles } from './game.js';
 const T = CFG.texts;
 const $ = (id) => document.getElementById(id);
 
@@ -66,6 +69,19 @@ await loadFonts();
 const renderer = makeRenderer($('c'), true);
 const scene = new THREE.Scene(); addLights(scene);
 const { teacher } = buildWorld(scene);
+const proj = makeProjectiles(scene);
+
+// ---------- выбор длительности ----------
+const choices = CFG.durationChoices && CFG.durationChoices.length ? CFG.durationChoices : [1, 2, 3];
+let durIdx = choices.indexOf(Math.round(CFG.gameSeconds / 60)); if (durIdx < 0) durIdx = 0;
+try { const s = +localStorage.getItem('durIdx'); if (localStorage.getItem('durIdx') !== null && s >= 0 && s < choices.length) durIdx = s; } catch (e) {}
+function minutesText(n) { return n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتان' : (n <= 10 ? ar(n) + ' دقائق' : ar(n) + ' دقيقة'); }
+function showDur() { $('durVal').textContent = minutesText(choices[durIdx]); try { localStorage.setItem('durIdx', durIdx); } catch (e) {} }
+$('durLabel').textContent = T.duration + ':';
+$('durMinus').onclick = () => { durIdx = (durIdx - 1 + choices.length) % choices.length; showDur(); };
+$('durPlus').onclick = () => { durIdx = (durIdx + 1) % choices.length; showDur(); };
+showDur();
+const startMsg = () => ({ t: 'start', seconds: choices[durIdx] * 60 });
 const cam = makeIsoCamera(2 * (CFG.map.centerRadius + CFG.map.leafLength) * 0.78);
 const resize = () => resizeCamera(cam, renderer); window.addEventListener('resize', resize); resize();
 placeCamera(cam, new THREE.Vector3(0, 0, 0));
@@ -93,6 +109,8 @@ function onMsg(m) {
   if (m.t === 'start') { skew = m.now - Date.now(); endsAt = m.endsAt; showPlay(); }
   if (m.t === 'state') { syncChars(m.players); if (state === 'playing') board(m.players); }
   if (m.t === 'results') showPodium(m.ranking);
+  if (m.t === 'throw') proj.spawn(m);
+  if (m.t === 'hit') proj.hit(m.id);
   if (m.t === 'reset') showLobby();
 }
 
@@ -108,7 +126,7 @@ function syncChars(list) {
       ch.position.set(p.x, 0, p.z);
       o = { ch, key }; chars.set(p.id, o);
     }
-    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving;
+    o.tx = p.x; o.tz = p.z; o.ry = p.ry; o.moving = p.moving; o.stunned = p.stunned;
     setCarry(o.ch, p.carry, p.carryCount);
   }
   for (const [id, o] of chars) if (!seen.has(id)) { scene.remove(o.ch); chars.delete(id); }
@@ -134,13 +152,13 @@ $('startBtn').onclick = () => {
   let i = 0;
   const next = () => {
     if (state !== 'intro') return;
-    if (i >= T.intro.length) { net.send({ t: 'start' }); return; }
+    if (i >= T.intro.length) { net.send(startMsg()); return; }
     const line = T.intro[i++]; $('hIntroText').textContent = line; say(line);
     introTimer = setTimeout(next, T.introSecondsPerLine * 1000);
   };
   next();
 };
-$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} net.send({ t: 'start' }); };
+$('skipBtn').onclick = () => { clearTimeout(introTimer); try { speechSynthesis.cancel(); } catch (e) {} net.send(startMsg()); };
 $('stopBtn').onclick = () => net.send({ t: 'stop' });
 $('againBtn').onclick = () => net.send({ t: 'reset' });
 
@@ -175,8 +193,9 @@ function frame(now) {
   for (const o of chars.values()) {
     o.ch.position.x += (o.tx - o.ch.position.x) * k; o.ch.position.z += (o.tz - o.ch.position.z) * k;
     let d = o.ry - o.ch.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.ch.rotation.y += d * k;
-    animateCharacter(o.ch, o.moving, dt);
+    animateCharacter(o.ch, o.moving, dt, o.stunned);
   }
+  proj.update(dt);
   animateCharacter(teacher, state === 'intro', dt * (state === 'intro' ? 0.3 : 1));
   if (state === 'playing') {
     const left = Math.max(0, Math.ceil((endsAt - (Date.now() + skew)) / 1000));
